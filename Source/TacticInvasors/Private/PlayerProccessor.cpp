@@ -1,7 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "PlayerProccessor.h"
-#include "Spawner.h"
+#include "GameManager.h"
 #include "StrategyPlayer.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -11,24 +11,18 @@
 #include "Containers/UnrealString.h"
 #include "OpTree.h"
 
-// Constructor: create the default subobject via the ObjectInitializer (safe inside UObject-derived ctor)
 APlayerProccessor::APlayerProccessor(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {
-    // Create a named default subobject instead of calling NewObject() here
     ResourceFillingFormula = ObjectInitializer.CreateDefaultSubobject<UOpTree>(this, TEXT("ResourceFillingFormula"));
     if (ResourceFillingFormula)
     {
-        // initialize formula variables to current defaults (will be overwritten when ReadFile() runs)
         ResourceFillingFormula->SetV(V);
         ResourceFillingFormula->SetC(C);
     }
 }
 
-// Add this helper above ReadFile() (or at top of file). This implements a simple
-// shunting-yard evaluation for basic arithmetic so `ShuntingYard` is defined.
-// It will evaluate numbers and + - * / and parentheses. On parse failure it
-// falls back to `FCString::Atof` of the whole string.
+// Obteniendo peso del operador
 static int32 GetOpPrecedence(TCHAR Op)
 {
     switch (Op)
@@ -44,6 +38,7 @@ static int32 GetOpPrecedence(TCHAR Op)
     }
 }
 
+// Aplicando operador a dos valores
 static void ApplyOperator(TArray<float>& Values, TCHAR Op)
 {
     if (Values.Num() < 2) return;
@@ -61,6 +56,7 @@ static void ApplyOperator(TArray<float>& Values, TCHAR Op)
     Values.Add(Res);
 }
 
+// Evaluando expresión usando el algoritmo Shunting Yard
 static float ShuntingYard(const FString& Expr)
 {
     FString S = Expr;
@@ -74,50 +70,54 @@ static float ShuntingYard(const FString& Expr)
     TArray<float> Values;
     TArray<TCHAR> Ops;
 
+	// Procesando la cadena de expresión caracter por caracter
     const int32 Len = S.Len();
     int32 i = 0;
     while (i < Len)
     {
         const TCHAR Ch = S[i];
 
+		// Ignorando espacios en blanco
         if (FChar::IsWhitespace(Ch))
         {
             ++i;
             continue;
         }
 
-        // Number (supports decimal point and scientific notation pieces; we rely on FCString::Atof)
+		// Procesando caracteres reelevantes para la expresión
         if (FChar::IsDigit(Ch) || Ch == '.' || ((Ch == '+' || Ch == '-') && i + 1 < Len && (FChar::IsDigit(S[i + 1]) || S[i + 1] == '.')))
         {
+            // Extrayendo operador
             int32 Start = i;
-            // allow leading sign if at start or after '(' or an operator
             if ((S[Start] == '+' || S[Start] == '-') && Start + 1 < Len && (FChar::IsDigit(S[Start + 1]) || S[Start + 1] == '.'))
             {
                 ++i;
             }
+
+			// Extrayendo número completo (incluyendo decimales y notación científica)
             while (i < Len && (FChar::IsDigit(S[i]) || S[i] == '.' || S[i] == 'e' || S[i] == 'E' || S[i] == '+' || S[i] == '-'))
             {
-                // break on a +/- that is clearly an operator (followed by whitespace or digit context handling above prevents common issues)
-                // To keep this lightweight we stop number on encountering an operator char with surrounding spaces (common cases).
                 if ((S[i] == '+' || S[i] == '-') && i > Start && !FChar::IsDigit(S[i - 1]) && S[i - 1] != 'e' && S[i - 1] != 'E')
                 {
                     break;
                 }
                 ++i;
             }
+
+			// Convirtiendo el número extraído a float y agregándolo a la pila de valores
             const FString NumStr = S.Mid(Start, i - Start);
             const float Val = FCString::Atof(*NumStr);
             Values.Add(Val);
             continue;
         }
 
+		// Procesando paréntesis
         if (Ch == '(')
         {
             Ops.Add(Ch);
             ++i;
             continue;
         }
-
         if (Ch == ')')
         {
             while (Ops.Num() && Ops.Last() != '(')
@@ -132,7 +132,7 @@ static float ShuntingYard(const FString& Expr)
             continue;
         }
 
-        // Operator
+		// Procesando operadores
         if (Ch == '+' || Ch == '-' || Ch == '*' || Ch == '/')
         {
             while (Ops.Num() && Ops.Last() != '(' && GetOpPrecedence(Ops.Last()) >= GetOpPrecedence(Ch))
@@ -144,7 +144,7 @@ static float ShuntingYard(const FString& Expr)
             continue;
         }
 
-        // Unknown character -> cannot parse expression; fall back to simple atof of full expression
+		// Si encontramos un carácter no reconocido, retornamos 0
         return FCString::Atof(*S);
     }
 
@@ -158,19 +158,19 @@ static float ShuntingYard(const FString& Expr)
         return Values.Last();
     }
 
-    // Fallback
+	// Si no se pudo evaluar la expresión, retornamos 0
     return FCString::Atof(*S);
 }
 
 void APlayerProccessor::Initialize()
 {
 
-    ASpawner* OwnerSpawner = Cast<ASpawner>(GetOwner());
+    AGameManager* GameManager = Cast<AGameManager>(GetOwner());
 
 	TArray<FString> MatrixConfig;
-    if (OwnerSpawner)
+    if (GameManager)
     {
-		OwnerSpawner->MatrixConfig.ParseIntoArray(MatrixConfig, TEXT("\n"), true);
+        GameManager->MatrixConfig.ParseIntoArray(MatrixConfig, TEXT("\n"), true);
     }
 
     if (MatrixConfig.Num() > 0)
@@ -193,7 +193,6 @@ void APlayerProccessor::ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer
         return;
     }
 
-    // Resolve row/column indices in a clear, safe way
     const int32 Row = Player1->IsAggresive() ? 0 : 1;
     const int32 Col = Player2->IsAggresive() ? 0 : 1;
 
@@ -323,7 +322,6 @@ void APlayerProccessor::ReadFile()
 
 void APlayerProccessor::ProcessText(const TArray<FString> Lines)
 {
-    // Reset arrays/state before parsing to allow repeated calls
     SInteractionsArray.Empty();
     InitialAgresivePlayers = 0;
     InitialPasivePlayers = 0;
@@ -404,8 +402,6 @@ void APlayerProccessor::ProcessText(const TArray<FString> Lines)
             continue;
         }
 
-        // Interaction lines: expected format example:
-        // "0=exprA;exprB;...;AInitialFitness;InitialPlayers" or "1=..."
         bool bAgresive = false;
         if (Line.StartsWith(TEXT("0=")))
         {
@@ -425,22 +421,18 @@ void APlayerProccessor::ProcessText(const TArray<FString> Lines)
         TArray<FString> Parts;
         Content.ParseIntoArray(Parts, TEXT(";"), /*CullEmpty=*/ true);
 
-        // Expect at least two interaction expressions and two trailing numeric values (indices 3 and 4 in original code)
         if (Parts.Num() < 3)
         {
             UE_LOG(LogTemp, Warning, TEXT("ReadFile: Interaction line has insufficient parts (%d): %s"), Parts.Num(), *Line);
-            // still attempt to parse whatever interaction expressions are present
         }
 
         FTreeArray InteractionArray;
-        // Parse first two expressions as interaction matrix row values (guard indices)
         for (int32 i = 0; i < 2; ++i)
         {
             if (Parts.IsValidIndex(i))
             {
                 const FString Expr = Parts[i].TrimStartAndEnd();
 
-                // Build an OpTree for this expression and store it for runtime evaluation
                 UOpTree* Tree = NewObject<UOpTree>(this);
                 Tree->SetV(this->V);
                 Tree->SetC(this->C);
@@ -448,7 +440,6 @@ void APlayerProccessor::ProcessText(const TArray<FString> Lines)
                 {
                     if (!Tree->ConstruirDesdeInfix(Expr))
                     {
-                        // Fallback: try numeric parse and create simple constant tree
                         const float ConstVal = ShuntingYard(Expr);
                         const FString ConstStr = FString::SanitizeFloat(ConstVal);
                         TSharedPtr<FNodoArbol> NullNode = nullptr;

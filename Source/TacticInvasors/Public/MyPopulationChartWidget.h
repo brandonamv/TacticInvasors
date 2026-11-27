@@ -10,8 +10,8 @@ USTRUCT(BlueprintType)
 struct FPopulationRecord
 {
     GENERATED_BODY()
-    float TypeA; // Ej. Halcones
-    float TypeB; // Ej. Palomas
+    int32 TypeA; 
+    int32 TypeB; 
 };
 
 /**
@@ -25,8 +25,9 @@ public:
     // Lista con el registro de poblaciones a lo largo del tiempo
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chart Data")
     TArray<FPopulationRecord> PopulationHistory;
+
     UFUNCTION(BlueprintCallable, Category = "Chart Data")
-    void AddPopulationRecord(float AgresiveCount, float PasiveCount);
+    void AddPopulationRecord(int32 AgresiveCount, int32 PasiveCount);
 
 protected:
     // Sobrescribir la función nativa de dibujo de Slate

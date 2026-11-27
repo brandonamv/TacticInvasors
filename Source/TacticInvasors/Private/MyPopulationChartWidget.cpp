@@ -47,7 +47,7 @@ int32 UMyPopulationChartWidget::NativePaint(const FPaintArgs& Args, const FGeome
     return LayerId;
 }
 
-void UMyPopulationChartWidget::AddPopulationRecord(float AgresiveCount, float PasiveCount)
+void UMyPopulationChartWidget::AddPopulationRecord(int32 AgresiveCount, int32 PasiveCount)
 {
     FPopulationRecord NewRecord;
     NewRecord.TypeA = AgresiveCount;

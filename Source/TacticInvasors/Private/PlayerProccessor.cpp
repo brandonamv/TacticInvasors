@@ -193,49 +193,12 @@ void APlayerProccessor::ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer
         return;
     }
 
-    const int32 Row = Player1->IsAggresive() ? 0 : 1;
-    const int32 Col = Player2->IsAggresive() ? 0 : 1;
+    
 
-    float InteractionValue1 = 0.0f;
-    if (SInteractionsArray.IsValidIndex(Row) && SInteractionsArray[Row].Values.IsValidIndex(Col))
-    {
-        UOpTree* Tree = SInteractionsArray[Row].Values[Col];
-        if (IsValid(Tree))
-        {
-            InteractionValue1 = Tree->EvaluarRaiz();
-        }
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Missing interaction entry for Row=%d Col=%d; defaulting to 0."), Row, Col);
-    }
-
-    float P1Fitness = Player1->GetFitness() + InteractionValue1;
+    float P1Fitness = Player1->GetFitness() + ApplyFormula(Player1,Player2);
     Player1->SetFitness(P1Fitness);
 
-    // Symmetric for player2
-    const int32 Row2 = Player2->IsAggresive() ? 0 : 1;
-    const int32 Col2 = Player1->IsAggresive() ? 0 : 1;
-
-    float InteractionValue2 = 0.0f;
-    if (SInteractionsArray.IsValidIndex(Row2) && SInteractionsArray[Row2].Values.IsValidIndex(Col2))
-    {
-        UOpTree* Tree2 = SInteractionsArray[Row2].Values[Col2];
-        if (IsValid(Tree2))
-        {
-            InteractionValue2 = Tree2->EvaluarRaiz();
-        }
-        else
-        {
-            UE_LOG(LogTemp, Warning, TEXT("ProcessPlayers: missing tree at Row=%d Col=%d; defaulting to 0."), Row2, Col2);
-        }
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Missing interaction entry for Row=%d Col=%d; defaulting to 0."), Row2, Col2);
-    }
-
-    float P2Fitness = Player2->GetFitness() + InteractionValue2;
+    float P2Fitness = Player2->GetFitness() + ApplyFormula(Player1, Player2);
     Player2->SetFitness(P2Fitness);
 }
 
@@ -248,24 +211,24 @@ void APlayerProccessor::ProcessPlayer(AStrategyPlayer* Player)
     }
 
     float Pfitness = Player->GetFitness();
-    ASpawner* OwnerSpawner = Cast<ASpawner>(GetOwner());
-    if (!IsValid(OwnerSpawner))
+    AGameManager* GameManager= Cast<AGameManager>(GetOwner());
+    if (!IsValid(GameManager))
     {
-        UE_LOG(LogTemp, Warning, TEXT("ProcessPlayer: Owner spawner is invalid; skipping processing for %s"), *Player->GetName());
+        UE_LOG(LogTemp, Warning, TEXT("ProcessPlayer: Owner gameManager is invalid; skipping processing for %s"), *Player->GetName());
         return;
     }
 
     if (Pfitness < 0.0)
     {
-        OwnerSpawner->KillPlayer(Player);
+        GameManager->KillPlayer(Player);
         return;
     }
-    OwnerSpawner->PushWaitingPlayer(Player);
+    GameManager->PushWaitingPlayer(Player);
 
     if (Pfitness >= this->MaxFitness)
     {
         Player->SetFitness(this->I);
-        OwnerSpawner->SpawnPlayer(Player);
+        GameManager->SpawnPlayer(Player);
     }
 }
 
@@ -300,7 +263,6 @@ void APlayerProccessor::ReadFile()
         }
     }
 
-    // Ensure file exists with safe default content
     if (!PlatformFile.FileExists(*FilePath))
     {
         const FString DefaultContent = TEXT("1 0 0\n0 1 0\n0 0 1");
@@ -392,7 +354,6 @@ void APlayerProccessor::ProcessText(const TArray<FString> Lines)
             {
                 if (!ResourceFillingFormula->ConstruirDesdeInfix(ValueStr))
                 {
-                    // Fallback: try numeric parse and create simple constant tree
                     const float ConstVal = ShuntingYard(ValueStr);
                     const FString ConstStr = FString::SanitizeFloat(ConstVal);
                     TSharedPtr<FNodoArbol> NullNode = nullptr;
@@ -493,3 +454,39 @@ void APlayerProccessor::ProcessText(const TArray<FString> Lines)
     }
 }
 
+void APlayerProccessor::UpdateTree()
+{
+    for (FTreeArray& InteractionArray : SInteractionsArray)
+    {
+        for (UOpTree*& Tree : InteractionArray.Values)
+        {
+            if (IsValid(Tree))
+            {
+                Tree->SetV(V);
+                Tree->SetC(C);
+            }
+        }
+	}
+}
+
+float APlayerProccessor::ApplyFormula(AStrategyPlayer* Player1, AStrategyPlayer* Player2)
+{
+    const int32 Row = Player1->IsAggresive() ? 0 : 1;
+    const int32 Col = Player2->IsAggresive() ? 0 : 1;
+
+    float InteractionValue = 0.0f;
+    if (SInteractionsArray.IsValidIndex(Row) && SInteractionsArray[Row].Values.IsValidIndex(Col))
+    {
+        // Evalua la operacion en el árbol correspondiente a la interacción
+        UOpTree* Tree = SInteractionsArray[Row].Values[Col];
+        if (IsValid(Tree))
+        {
+            return InteractionValue = Tree->EvaluarRaiz();
+        }
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Missing interaction entry for Row=%d Col=%d; defaulting to 0."), Row, Col);
+    }
+	return 0.0f;
+}

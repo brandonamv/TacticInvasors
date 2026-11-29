@@ -1,8 +1,13 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
-#include "PlayerProccessor.h"
-#include "Spawner.h"
 #include "GameManager.h"
+#include "PlayerProccessor.h"
+#include "StrategyPlayer.h"
+#include "Spawner.h"
+#include "Pasive.h"
+#include "Agresive.h"
+#include "Resource.h"
+
 
 // Sets default values
 AGameManager::AGameManager()
@@ -38,38 +43,206 @@ AGameManager::AGameManager()
 
 void AGameManager::SetV(int32 NewV)
 {
+	PlayerProccessor->SetV(NewV);
 }
 
 void AGameManager::SetC(int32 NewC)
 {
+	PlayerProccessor->SetC(NewC);
 }
 
-void AGameManager::SetI(int32 NewI)
+void AGameManager::SetM(int32 NewM)
 {
+	PlayerProccessor->SetM(NewM);
 }
 
 void AGameManager::SetAntLife(int32 NewAntLife)
 {
+	
 }
 
 void AGameManager::SetResources(int32 NewResources)
 {
+
 }
 
 void AGameManager::OnInteractionChanged_Implementation()
 {
-	// Add your C++ logic for when the interaction changes here.
-	// This function will be called if the Blueprint does not override the event,
-	// or if the Blueprint explicitly calls the parent implementation.
 }
 
 
+void AGameManager::BeginIteration()
+{
+	if (bIsSupremacyMode) 
+	{
+		if (CurrentAgresiveAlive || CurrentPasiveAlive)
+		{
+			return;
+		}
+	}
+	if (CurrentIteration >= MaxIteration)
+	{
+		return;
+	}
+	else
+	{
+		CurrentIteration++;
+		OnInteractionChanged();
+	}
+
+	EventLog += FString::Printf(TEXT("Iteracion: %d\n"), CurrentIteration);
+
+	if (CurrentAgresiveDeaths > 0)
+	{
+		EventLog += FString::Printf(TEXT("%s muertes: %d\n"), *PlayerProccessor->Player1Name, CurrentAgresiveDeaths);
+	}
+	if (CurrentPasiveDeaths > 0)
+	{
+		EventLog += FString::Printf(TEXT("%s muertes: %d\n"), *PlayerProccessor->Player2Name, CurrentPasiveDeaths);
+	}
+
+	if (CurrentAgresiveSpawns > 0)
+	{
+		EventLog += FString::Printf(TEXT("%s nuevos: %d\n"), *PlayerProccessor->Player1Name, CurrentAgresiveSpawns);
+	}
+	if (CurrentPasiveSpawns > 0)
+	{
+		EventLog += FString::Printf(TEXT("%s nuevos: %d\n"), *PlayerProccessor->Player2Name, CurrentPasiveSpawns);
+	}
+
+	CurrentAgresiveDeaths = 0;
+	CurrentPasiveDeaths = 0;
+	CurrentAgresiveSpawns = 0;
+	CurrentPasiveSpawns = 0;
+	EventLog += "\n";
+
+	int32 ResourcesNeed = 0;
+
+	if (Spawner && PlayerProccessor)
+	{
+		if (PlayerProccessor->GetResourceFillingType() != 0) {
+			ResourcesNeed = CurrentIteration == 0 ? InitialResources : PlayerProccessor->GetResourceIncrement(CurrentIteration,Spawner->GetFreePlayersCount());
+		}
+		else {
+			ResourcesNeed = InitialResources;
+		}
+		
+		Spawner->AssignFreePlayers(ResourcesNeed);
+	}
+
+}
+
+float AGameManager::GetInitialFitness()
+{
+	return PlayerProccessor ? PlayerProccessor->GetI() : 0.0f;
+}
+
+void AGameManager::KillPlayer(AStrategyPlayer* APlayer)
+{
+	if(Spawner && APlayer)
+	{
+		Spawner->KillPlayer(APlayer);
+	}
+
+}
+void AGameManager::PushWaitingPlayer(AStrategyPlayer* APlayer)
+{
+	if (Spawner)
+	{
+		Spawner->PushWaitingPlayer(APlayer);
+	}
+
+}
+void AGameManager::SpawnPlayer(AStrategyPlayer* APlayer)
+{
+	if (Spawner && APlayer)
+	{
+		Spawner->SpawnPlayer(APlayer);
+	}
+}
+void AGameManager::PushFreeResource(AResource* Resource)
+{
+	if (Spawner && Resource)
+	{
+		Spawner->PushFreeResource(Resource);
+	}
+}
+
+void AGameManager::ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer* Player2)
+{
+	if (PlayerProccessor)
+	{
+		PlayerProccessor->ProcessPlayers(Player1, Player2);
+	}
+}
+void AGameManager::ProcessPlayer(AStrategyPlayer* Player)
+{
+	if (PlayerProccessor)
+	{
+		PlayerProccessor->ProcessPlayer(Player);
+	}
+}
 // Called when the game starts or when spawned
 void AGameManager::BeginPlay()
 {
 	Super::BeginPlay();
 
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = Spawner;
+
+	for(int32 i = 0; i < InitialResources; ++i)
+	{
+		FVector SpawnLocation = FVector(FMath::RandRange(-1000.0f, 1000.0f), FMath::RandRange(-1000.0f, 1000.0f), 100.0f);
+		FRotator SpawnRotation = FRotator::ZeroRotator;
+		
+		if (Spawner && ResourceClass)
+		{
+			AResource* NewResource = GetWorld()->SpawnActor<AResource>(ResourceClass, SpawnLocation, SpawnRotation, SpawnParams);
+			if (NewResource)
+			{
+				NewResource->SetOwner(this);
+				Spawner->PushFreeResource(NewResource);
+			}
+		}
+	}
+
+	for(int32 i = 0; i < InitialAgresivePlayers; ++i)
+	{
+		FVector SpawnLocation = FVector(FMath::RandRange(-1000.0f, 1000.0f), FMath::RandRange(-1000.0f, 1000.0f), 100.0f);
+		FRotator SpawnRotation = FRotator::ZeroRotator;
+		if (Spawner && AgresiveClass)
+		{
+			AAgresive* NewAgresive = GetWorld()->SpawnActor<AAgresive>(AgresiveClass, SpawnLocation, SpawnRotation, SpawnParams);
+			if (NewAgresive)
+			{
+				NewAgresive->SetAggresive(true);
+				NewAgresive->SetSpeed(Speed);
+				NewAgresive->SetFitness(PlayerProccessor->GetI());
+				Spawner->PushWaitingPlayer(NewAgresive);
+				++CurrentAgresiveAlive;
+			}
+		}
+	}
+	for (int32 i = 0; i < InitialPasivePlayers; ++i)
+	{
+		FVector SpawnLocation = FVector(FMath::RandRange(-1000.0f, 1000.0f), FMath::RandRange(-1000.0f, 1000.0f), 100.0f);
+		FRotator SpawnRotation = FRotator::ZeroRotator;
+		if (Spawner && PasiveClass)
+		{
+			APasive* NewPasive = GetWorld()->SpawnActor<APasive>(PasiveClass, SpawnLocation, SpawnRotation, SpawnParams);
+			if (NewPasive)
+			{
+				NewPasive->SetAggresive(false);
+				NewPasive->SetSpeed(Speed);
+				NewPasive->SetFitness(PlayerProccessor->GetI());
+				Spawner->PushWaitingPlayer(NewPasive);
+				++CurrentPasiveAlive;
+			}
+		}
+	}
 }
+
+
 
 // Called every frame
 void AGameManager::Tick(float DeltaTime)

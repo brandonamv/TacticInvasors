@@ -55,6 +55,9 @@ public:
     float GetC() const { return C; }
     float GetM() const { return M; }
     float GetI() const { return I; }
+    void SetV(float NewV) { V = NewV; UpdateTree(); }
+    void SetC(float NewC) { C = NewC; UpdateTree(); }
+	void SetM(float NewM) { M = NewM; }
     int32 GetInitialResources() const { return InitialResources; }
     int32 GetResourceIncrement(int T, int P);
     int32 GetInitialPasivePlayers() const { return InitialPasivePlayers; }
@@ -65,6 +68,9 @@ public:
 private:
     void ReadFile();
     void ProcessText(TArray<FString> Text);
+    void UpdateTree();
+	float ApplyFormula(AStrategyPlayer* Player1, AStrategyPlayer* Player2);
+
     int32 InitialPasivePlayers;
 
     int32 InitialAgresivePlayers;

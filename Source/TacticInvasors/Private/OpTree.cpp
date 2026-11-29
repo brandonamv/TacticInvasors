@@ -200,7 +200,7 @@ float UOpTree::RealizarOperacion(TSharedPtr<FNodoArbol> Nodo) const
 	if (!Nodo->Izquierdo.IsValid() && !Nodo->Derecho.IsValid())
 	{
 		const FString& S = Nodo->Dato;
-		// variables simples: v, c, t, p (minúsculas)
+		// variables simples: v, c, t, p 
 		if (S.Equals(TEXT("v"), ESearchCase::IgnoreCase)) return V;
 		if (S.Equals(TEXT("c"), ESearchCase::IgnoreCase)) return C;
 		if (S.Equals(TEXT("t"), ESearchCase::IgnoreCase)) return T;

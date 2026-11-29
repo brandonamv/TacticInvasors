@@ -7,16 +7,32 @@
 #include "GameManager.generated.h"
 
 class APlayerProccessor;
+class AStrategyPlayer;
 class ASpawner;
+
+class APasive;
+class AAgresive;
+class AResource;
 
 UCLASS()
 class TACTICINVASORS_API AGameManager : public AActor
 {
 	GENERATED_BODY()
-	
-public:	
+
+public:
 	// Sets default values for this actor's properties
 	AGameManager();
+
+
+	// Tipo de actor a spawnear (configurable desde Blueprint)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
+	TSubclassOf<APasive> PasiveClass;
+	// Tipo de actor a spawnear (configurable desde Blueprint)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
+	TSubclassOf<AAgresive> AgresiveClass;
+	// Tipo de actor a spawnear (configurable desde Blueprint)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
+	TSubclassOf<AResource> ResourceClass;
 
 	UFUNCTION(BlueprintCallable, Category = "GameManager")
 	void SetV(int32 NewV);
@@ -25,7 +41,7 @@ public:
 	void SetC(int32 NewC);
 
 	UFUNCTION(BlueprintCallable, Category = "GameManager")
-	void SetI(int32 NewI);
+	void SetM(int32 NewM);
 
 	UFUNCTION(BlueprintCallable, Category = "GameManager")
 	void SetAntLife(int32 NewAntLife);
@@ -43,17 +59,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameConfig")
 	float Speed;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameData")
-	int32 CurrentIteration=0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameData")
 	int32 MaxIteration;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameData")
-	int32 CurrentAgresivesAlive;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameData")
-	int32 CurrentPasiveAlive;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameData")
 	FString PasiveClassName;
@@ -62,13 +70,45 @@ public:
 	FString AgresiveClassName;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameData")
-	FString MatrixConfig= "";
-	
+	FString MatrixConfig = "";
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
 	FString EventLog = "";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
+	int32 CurrentIteration = 0;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
+	int32 CurrentAgresiveAlive;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
+	int32 CurrentPasiveAlive;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
+	int32 CurrentAgresiveDeaths;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
+	int32 CurrentPasiveDeaths;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
+	int32 CurrentAgresiveSpawns;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameStats")
+	int32 CurrentPasiveSpawns;
+
+	float GetInitialFitness();
+
+	void KillPlayer(AStrategyPlayer* APlayer);
+	void PushWaitingPlayer(AStrategyPlayer* APlayer);
+	void SpawnPlayer(AStrategyPlayer* APlayer);
+	void PushFreeResource(AResource* Resource);
+	void BeginIteration();
+
+	void ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer* Player2);
+	void ProcessPlayer(AStrategyPlayer* Player);
 
 protected:
+
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
 
@@ -78,11 +118,16 @@ protected:
 	UPROPERTY()
 	ASpawner* Spawner;
 
+	UPROPERTY()
+	int32 ResourcesModifier=0;
+	UPROPERTY()
+	int32 AntLifeModifier=0;
+
 	int32 InitialPasivePlayers;
 	int32 InitialAgresivePlayers;
+	int32 InitialResources;
 
 public:	
 	// Called every frame
 	virtual void Tick(float DeltaTime) override;
-
 };

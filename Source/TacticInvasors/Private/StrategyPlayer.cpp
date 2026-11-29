@@ -1,5 +1,4 @@
 #include "StrategyPlayer.h"
-#include "Spawner.h"
 #include "Resource.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -72,9 +71,9 @@ void AStrategyPlayer::StopInteraction()
 		return;
 	}
 	PlayerState = EPlayerState::IDLE;
-	this->UwDistinctInteraction->SetHiddenInGame(true); // Hide the distinct interaction billboard
-	this->UwSameInteraction->SetHiddenInGame(true); // Hide the same interaction billboard
-	this->UwDeathInteraction->SetHiddenInGame(true); // Hide the death interaction billboard
+	this->UwDistinctInteraction->SetHiddenInGame(true);
+	this->UwSameInteraction->SetHiddenInGame(true);
+	this->UwDeathInteraction->SetHiddenInGame(true);
 }
 
 void AStrategyPlayer::KillPlayer()
@@ -107,7 +106,7 @@ void AStrategyPlayer::KillPlayer()
 		}
 	}
 	SetActorLocation(InteractionSphere->GetComponentLocation());
-	this->UwDeathInteraction->SetHiddenInGame(false); // Show the death interaction billboard
+	this->UwDeathInteraction->SetHiddenInGame(false); 
 	PlayerState = EPlayerState::DEATH;
 }
 
@@ -124,7 +123,7 @@ void AStrategyPlayer::BeginPlay()
 		UwDistinctInteraction = DistinctInteractionBillboardComponent;
 		if (UwDistinctInteraction)
 		{
-			UwDistinctInteraction->SetHiddenInGame(true); // Hide initially
+			UwDistinctInteraction->SetHiddenInGame(true); 
 		}
 	}
 	else
@@ -139,7 +138,7 @@ void AStrategyPlayer::BeginPlay()
 		UwSameInteraction = SameInteractionBillboardComponent;
 		if (UwSameInteraction)
 		{
-			UwSameInteraction->SetHiddenInGame(true); // Hide initially
+			UwSameInteraction->SetHiddenInGame(true);
 		}
 	}
 	else
@@ -153,7 +152,7 @@ void AStrategyPlayer::BeginPlay()
 		UwDeathInteraction = DeathInteractionBillboardComponent;
 		if (UwDeathInteraction)
 		{
-			UwDeathInteraction->SetHiddenInGame(true); // Hide initially
+			UwDeathInteraction->SetHiddenInGame(true); 
 		}
 	}
 	else
@@ -196,7 +195,7 @@ void AStrategyPlayer::Tick(float DeltaTime)
 	}
 
 	FVector Direction = (GoalLocation - CurrentPhysicalLocation).GetSafeNormal();
-	const float CurrentSpeed = 500.0f * ASpeed;
+	const float CurrentSpeed = 500.0f * ASpeed * DeltaTime;
 	FVector TargetVelocity = Direction * CurrentSpeed;
 	TargetVelocity.Z = InteractionSphere->GetComponentVelocity().Z; // Mantener gravedad
 

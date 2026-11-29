@@ -22,7 +22,6 @@ void AResource::BeginPlay()
 
 bool AResource::Aviable()
 {
-	// Available if either slot is free
 	return (!bPlayer1) || (!bPlayer2);
 }
 
@@ -86,9 +85,6 @@ void AResource::SetTaked(AStrategyPlayer* Player)
 		APlayer1->PlayInteraction(APlayer2->IsAggresive());
 		APlayer2->PlayInteraction(APlayer1->IsAggresive());
 		
-		OwnerSpawner->ProcessPlayer(APlayer1);
-		OwnerSpawner->ProcessPlayer(APlayer2);
-		
 		this->FreeResource();
 	}
 }
@@ -99,8 +95,6 @@ void AResource::FreeResource()
     bPlayer2 = false;
     bTaked1 = false;
     bTaked2 = false;
-    APlayer1 = nullptr;
-    APlayer2 = nullptr;
 
     ASpawner* OwnerSpawner = Cast<ASpawner>(GetOwner());
     if (IsValid(OwnerSpawner))
@@ -111,4 +105,7 @@ void AResource::FreeResource()
     {
         UE_LOG(LogTemp, Warning, TEXT("[%s]: FreeResource: Owner spawner missing."), *GetName());
     }
+
+	APlayer1 = nullptr;
+	APlayer2 = nullptr;
 }

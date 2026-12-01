@@ -165,19 +165,19 @@ void AStrategyPlayer::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-
-	if (!TargetResource || !InteractionSphere || !bHasTarget) 
+	if (!IsValid(TargetResource) || !IsValid(InteractionSphere) || !bHasTarget)
 	{
-		if (InteractionSphere->IsSimulatingPhysics())
+		if (IsValid(InteractionSphere) && InteractionSphere->IsSimulatingPhysics())
 		{
 			InteractionSphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
 			InteractionSphere->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 		}
+
 		return;
 	}
 
-	FVector CurrentPhysicalLocation = InteractionSphere->GetComponentLocation();
-	FVector GoalLocation = TargetResource->GetActorLocation();
+	const FVector CurrentPhysicalLocation = InteractionSphere->GetComponentLocation();
+	const FVector GoalLocation = TargetResource->GetActorLocation();
 
 	const float Distance = FVector::Dist(CurrentPhysicalLocation, GoalLocation);
 	const float StopDistance = 250.0f;
@@ -189,18 +189,20 @@ void AStrategyPlayer::Tick(float DeltaTime)
 			InteractionSphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
 			InteractionSphere->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 		}
+
 		TargetResource->SetTaked(this);
 		bHasTarget = false;
 		return;
 	}
 
-	FVector Direction = (GoalLocation - CurrentPhysicalLocation).GetSafeNormal();
-	const float CurrentSpeed = 500.0f * ASpeed * DeltaTime;
-	FVector TargetVelocity = Direction * CurrentSpeed;
-	TargetVelocity.Z = InteractionSphere->GetComponentVelocity().Z; // Mantener gravedad
+	const FVector Direction = (GoalLocation - CurrentPhysicalLocation).GetSafeNormal();
 
-	FRotator TargetRotation = TargetVelocity.Rotation();
-	InteractionSphere->SetWorldRotation(TargetRotation);
+	const float MovementSpeed = 500.0f * ASpeed;
+	FVector TargetVelocity = Direction * MovementSpeed;
+
+	TargetVelocity.Z = InteractionSphere->GetComponentVelocity().Z;
+
+	InteractionSphere->SetWorldRotation(TargetVelocity.Rotation());
 
 	if (!InteractionSphere->IsSimulatingPhysics())
 	{

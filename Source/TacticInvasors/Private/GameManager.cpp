@@ -14,30 +14,6 @@ AGameManager::AGameManager()
 {
  	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = true;
-	if (!PlayerProccessor)
-	{
-		PlayerProccessor = GetWorld()->SpawnActor<APlayerProccessor>();
-		if (PlayerProccessor)
-		{
-			PlayerProccessor->SetOwner(this);
-			PlayerProccessor->Initialize();
-			InitialAgresivePlayers = PlayerProccessor->GetInitialAgresivePlayers();
-			InitialPasivePlayers = PlayerProccessor->GetInitialPasivePlayers();
-			MaxIteration = PlayerProccessor->GetMaxIteractions();
-			Speed = PlayerProccessor->GetSpeed();
-		}
-	}
-
-	if (!Spawner)
-	{
-		Spawner = GetWorld()->SpawnActor<ASpawner>();
-		if (Spawner)
-		{
-			Spawner->SetOwner(this);
-		}
-	}
-
-	OnInteractionChanged();
 
 }
 
@@ -117,7 +93,7 @@ void AGameManager::BeginIteration()
 	EventLog += "\n";
 
 	int32 ResourcesNeed = 0;
-
+	UE_LOG(LogTemp, Warning, TEXT("CurrentIteration: %d"), CurrentIteration);
 	if (Spawner && PlayerProccessor)
 	{
 		if (PlayerProccessor->GetResourceFillingType() != 0) {
@@ -187,12 +163,40 @@ void AGameManager::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (!PlayerProccessor)
+	{
+		PlayerProccessor = GetWorld()->SpawnActor<APlayerProccessor>();
+		if (PlayerProccessor)
+		{
+			PlayerProccessor->SetOwner(this);
+			PlayerProccessor->Initialize();
+			InitialResources = PlayerProccessor->GetInitialResources();
+			InitialAgresivePlayers = PlayerProccessor->GetInitialAgresivePlayers();
+			InitialPasivePlayers = PlayerProccessor->GetInitialPasivePlayers();
+			AgresiveClassName = PlayerProccessor->Player1Name;
+			PasiveClassName = PlayerProccessor->Player2Name;
+			MaxIteration = PlayerProccessor->GetMaxIteractions();
+			Speed = PlayerProccessor->GetSpeed();
+		}
+	}
+
+	if (!Spawner)
+	{
+		Spawner = GetWorld()->SpawnActor<ASpawner>();
+		if (Spawner)
+		{
+			Spawner->SetOwner(this);
+		}
+	}
+
+	OnInteractionChanged();
+
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = Spawner;
 
 	for(int32 i = 0; i < InitialResources; ++i)
 	{
-		FVector SpawnLocation = FVector(FMath::RandRange(-1000.0f, 1000.0f), FMath::RandRange(-1000.0f, 1000.0f), 100.0f);
+		FVector SpawnLocation = FVector(FMath::RandRange(-2000.0f, 2000.0f), FMath::RandRange(-2000.0f, 2000.0f), 100.0f);
 		FRotator SpawnRotation = FRotator::ZeroRotator;
 		
 		if (Spawner && ResourceClass)
@@ -200,7 +204,7 @@ void AGameManager::BeginPlay()
 			AResource* NewResource = GetWorld()->SpawnActor<AResource>(ResourceClass, SpawnLocation, SpawnRotation, SpawnParams);
 			if (NewResource)
 			{
-				NewResource->SetOwner(this);
+				NewResource->SetOwner(Spawner);
 				Spawner->PushFreeResource(NewResource);
 			}
 		}
@@ -240,6 +244,7 @@ void AGameManager::BeginPlay()
 			}
 		}
 	}
+	Spawner->AssignFreePlayers(InitialResources);
 }
 
 

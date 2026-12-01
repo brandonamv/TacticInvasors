@@ -15,7 +15,7 @@
 ASpawner::ASpawner()
 {
 	// Inicializamos variables con valores por defecto seguros
-	SpawnAreaSize = FVector(500.0f, 500.0f, 100.0f);
+	SpawnAreaSize = FVector(1000.0f, 1000.0f, 100.0f);
 	SpawnerCenterLocation = FVector::ZeroVector;
 
 }
@@ -76,8 +76,8 @@ AResource* ASpawner::PopFreeResource()
 	UStaticMeshComponent* Mesh = Resource->GetMesh();
 	FVector BaseLocation = SpawnerCenterLocation.IsZero() ? GetActorLocation() : SpawnerCenterLocation;
 	FVector SpawnLocation = BaseLocation + FVector(
-		FMath::FRandRange(-SpawnAreaSize.X, SpawnAreaSize.X),
-		FMath::FRandRange(-SpawnAreaSize.Y, SpawnAreaSize.Y),
+		2 * FMath::FRandRange(-SpawnAreaSize.X, SpawnAreaSize.X),
+		2 * FMath::FRandRange(-SpawnAreaSize.Y, SpawnAreaSize.Y),
 		150.0f
 	);
 	Resource->SetActorLocation(SpawnLocation);
@@ -196,6 +196,7 @@ void ASpawner::AssignFreePlayers(int32 ResourcesNeed)
 	ShuffleArray(SFreePlayers);
 	TArray<AStrategyPlayer*> PlayersToWait;
 	PlayersToWait.Reserve(SFreePlayers.Num());
+	UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Assigning free players to resources. FreePlayers: %d, ActiveResources: %d"), *GetName(), SFreePlayers.Num(), SActiveResources.Num());
 	while (!SFreePlayers.IsEmpty())
 	{
 		AStrategyPlayer* Player1 = SFreePlayers.Pop();
@@ -300,6 +301,7 @@ void ASpawner::SpawnPlayer(AStrategyPlayer* Player)
 						ReusedAgresive->StopInteraction();
 						ReusedAgresive->SetActorHiddenInGame(false);
 						ReusedAgresive->GetInteractionSphere()->SetWorldLocation(SpawnLocation);
+						ReusedAgresive->SetSpeed(GameManager->Speed);
 						ReusedAgresive->SetFitness(GameManager->GetInitialFitness());
 						this->PushWaitingPlayer(ReusedAgresive);
 						SDeadAgresives.Remove(ReusedAgresive);
@@ -318,7 +320,7 @@ void ASpawner::SpawnPlayer(AStrategyPlayer* Player)
 				if (NewPlayer)
 				{
 					NewPlayer->SetAggresive(true);
-					NewPlayer->SetSpeed(Speed);
+					NewPlayer->SetSpeed(GameManager->Speed);
 					NewPlayer->SetFitness(GameManager->GetInitialFitness());
 					this->PushWaitingPlayer(NewPlayer);
 				}
@@ -347,6 +349,7 @@ void ASpawner::SpawnPlayer(AStrategyPlayer* Player)
 						ReusedPasive->StopInteraction();
 						ReusedPasive->SetActorHiddenInGame(false);
 						ReusedPasive->GetInteractionSphere()->SetWorldLocation(SpawnLocation);
+						ReusedPasive->SetSpeed(GameManager->Speed);
 						ReusedPasive->SetFitness(GameManager->GetInitialFitness());
 						this->PushWaitingPlayer(ReusedPasive);
 						SDeadPasives.Remove(ReusedPasive);
@@ -364,7 +367,7 @@ void ASpawner::SpawnPlayer(AStrategyPlayer* Player)
 				if (NewPlayer)
 				{
 					NewPlayer->SetAggresive(false);
-					NewPlayer->SetSpeed(Speed);
+					NewPlayer->SetSpeed(GameManager->Speed);
 					NewPlayer->SetFitness(GameManager->GetInitialFitness());
 					this->PushWaitingPlayer(NewPlayer);
 				}

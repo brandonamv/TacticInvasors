@@ -55,9 +55,6 @@ private:
 	void ShuffleArray(TArray<AStrategyPlayer*>& TargetArray);
 
     UPROPERTY()
-    float Speed = 0.0f;
-
-    UPROPERTY()
     TArray<AResource*> SFreeResources;
 
     UPROPERTY()

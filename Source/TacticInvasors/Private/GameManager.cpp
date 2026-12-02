@@ -34,12 +34,17 @@ void AGameManager::SetM(int32 NewM)
 
 void AGameManager::SetAntLife(int32 NewAntLife)
 {
-	
+	AntLifeModifier = NewAntLife;
+}
+
+void AGameManager::SetDailyPenalty(int32 NewAntLife)
+{
+	DailyPenaltyModifier = NewAntLife;
 }
 
 void AGameManager::SetResources(int32 NewResources)
 {
-
+	ResourcesModifier = NewResources;
 }
 
 void AGameManager::OnInteractionChanged_Implementation()
@@ -49,7 +54,7 @@ void AGameManager::OnInteractionChanged_Implementation()
 
 void AGameManager::BeginIteration()
 {
-	if (bIsSupremacyMode) 
+	if (bIsSupremacyMode && !bIsSimulationMode) 
 	{
 		if (CurrentAgresiveAlive || CurrentPasiveAlive)
 		{
@@ -63,7 +68,6 @@ void AGameManager::BeginIteration()
 	else
 	{
 		CurrentIteration++;
-		OnInteractionChanged();
 	}
 
 	EventLog += FString::Printf(TEXT("Iteracion: %d\n"), CurrentIteration);
@@ -92,8 +96,9 @@ void AGameManager::BeginIteration()
 	CurrentPasiveSpawns = 0;
 	EventLog += "\n";
 
+	OnInteractionChanged();
+
 	int32 ResourcesNeed = 0;
-	UE_LOG(LogTemp, Warning, TEXT("CurrentIteration: %d"), CurrentIteration);
 	if (Spawner && PlayerProccessor)
 	{
 		if (PlayerProccessor->GetResourceFillingType() != 0) {
@@ -102,7 +107,7 @@ void AGameManager::BeginIteration()
 		else {
 			ResourcesNeed = InitialResources;
 		}
-		
+		ResourcesNeed += ResourcesModifier;
 		Spawner->AssignFreePlayers(ResourcesNeed);
 	}
 
@@ -156,6 +161,14 @@ void AGameManager::ProcessPlayer(AStrategyPlayer* Player)
 	if (PlayerProccessor)
 	{
 		PlayerProccessor->ProcessPlayer(Player);
+	}
+}
+void AGameManager::ApplyDailyPenalty(AStrategyPlayer* Player)
+{
+	if (PlayerProccessor)
+	{
+		PlayerProccessor->DailyPenalty(Player, AntLifeModifier / 10.0f, DailyPenaltyModifier / 10.0f);
+		AntLifeModifier = 0;
 	}
 }
 // Called when the game starts or when spawned

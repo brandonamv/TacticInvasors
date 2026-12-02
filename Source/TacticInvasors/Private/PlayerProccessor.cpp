@@ -198,7 +198,7 @@ void APlayerProccessor::ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer
     float P1Fitness = Player1->GetFitness() + ApplyFormula(Player1,Player2);
     Player1->SetFitness(P1Fitness);
 
-    float P2Fitness = Player2->GetFitness() + ApplyFormula(Player1, Player2);
+    float P2Fitness = Player2->GetFitness() + ApplyFormula(Player2, Player1);
     Player2->SetFitness(P2Fitness);
 }
 
@@ -232,9 +232,9 @@ void APlayerProccessor::ProcessPlayer(AStrategyPlayer* Player)
     }
 }
 
-void APlayerProccessor::DailyPenalty(AStrategyPlayer* Player)
+void APlayerProccessor::DailyPenalty(AStrategyPlayer* Player, float DailyModifier, float LifeModifier)
 {
-    float NewFitness = Player->GetFitness() - this->M;
+    float NewFitness = Player->GetFitness() - this->M + DailyModifier + LifeModifier;
     Player->SetFitness(NewFitness);
 }
 

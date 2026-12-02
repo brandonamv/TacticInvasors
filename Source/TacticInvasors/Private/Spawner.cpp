@@ -15,7 +15,7 @@
 ASpawner::ASpawner()
 {
 	// Inicializamos variables con valores por defecto seguros
-	SpawnAreaSize = FVector(1000.0f, 1000.0f, 100.0f);
+	SpawnAreaSize = FVector(1000.0f, 1000.0f, 150.0f);
 	SpawnerCenterLocation = FVector::ZeroVector;
 
 }
@@ -28,6 +28,7 @@ void ASpawner::ShuffleArray(TArray<AStrategyPlayer*>& TargetArray)
 		return;
 	}
 
+	AGameManager* GameManager = Cast<AGameManager>(GetOwner());
 	for (int32 i = 0; i < Count - 1; ++i)
 	{
 		const int32 j = FMath::RandRange(i, Count - 1);
@@ -36,6 +37,7 @@ void ASpawner::ShuffleArray(TArray<AStrategyPlayer*>& TargetArray)
 			if (TargetArray.IsValidIndex(i) && TargetArray.IsValidIndex(j))
 			{
 				TargetArray.Swap(i, j);
+				GameManager->ApplyDailyPenalty(TargetArray[i]);
 			}
 		}
 	}
@@ -78,7 +80,7 @@ AResource* ASpawner::PopFreeResource()
 	FVector SpawnLocation = BaseLocation + FVector(
 		2 * FMath::FRandRange(-SpawnAreaSize.X, SpawnAreaSize.X),
 		2 * FMath::FRandRange(-SpawnAreaSize.Y, SpawnAreaSize.Y),
-		150.0f
+		200.0f
 	);
 	Resource->SetActorLocation(SpawnLocation);
 	if (Mesh)
@@ -196,7 +198,6 @@ void ASpawner::AssignFreePlayers(int32 ResourcesNeed)
 	ShuffleArray(SFreePlayers);
 	TArray<AStrategyPlayer*> PlayersToWait;
 	PlayersToWait.Reserve(SFreePlayers.Num());
-	UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Assigning free players to resources. FreePlayers: %d, ActiveResources: %d"), *GetName(), SFreePlayers.Num(), SActiveResources.Num());
 	while (!SFreePlayers.IsEmpty())
 	{
 		AStrategyPlayer* Player1 = SFreePlayers.Pop();
@@ -398,7 +399,6 @@ void ASpawner::KillPlayer(AStrategyPlayer* Player)
 		{
 			World->GetTimerManager().SetTimer(KillPlayersTimerHandle, [this, WeakPlayer]()
 				{
-					// Resolve the weak pointer safely
 					if (AStrategyPlayer* ResolvedPlayer = WeakPlayer.Get())
 					{
 						ResolvedPlayer->StopInteraction();
@@ -411,7 +411,7 @@ void ASpawner::KillPlayer(AStrategyPlayer* Player)
 	if (Player->IsAggresive())
 	{
 		GameManager->CurrentAgresiveDeaths++;
-		GameManager->CurrentAgresiveAlive= FMath::Max(0, GameManager->CurrentAgresiveAlive - 1);
+		GameManager->CurrentAgresiveAlive = FMath::Max(0, GameManager->CurrentAgresiveAlive - 1);
 
 		AAgresive* AsAgg = Cast<AAgresive>(Player);
 		if (AsAgg)
@@ -426,7 +426,6 @@ void ASpawner::KillPlayer(AStrategyPlayer* Player)
 	else
 	{
 		GameManager->CurrentPasiveDeaths++;
-
 		GameManager->CurrentPasiveAlive= FMath::Max(0, GameManager->CurrentPasiveAlive - 1);
 
 		APasive* AsPas = Cast<APasive>(Player);

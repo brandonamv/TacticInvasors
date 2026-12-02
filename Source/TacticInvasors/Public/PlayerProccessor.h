@@ -42,7 +42,7 @@ public:
     void ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer* Player2);
     void ProcessPlayer(AStrategyPlayer* Player);
 
-    void DailyPenalty(AStrategyPlayer* Player);
+    void DailyPenalty(AStrategyPlayer* Player, float DailyModifier, float LifeModifier);
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Players|Data")
     FString Player1Name = "";
@@ -64,6 +64,7 @@ public:
     int32 GetInitialAgresivePlayers() const { return InitialAgresivePlayers; }
     int32 GetMaxIteractions() const { return MaxIteractions; }
     float GetSpeed() const { return Speed; }
+	float GetMaxFitness() const { return MaxFitness; }
 
 private:
     void ReadFile();

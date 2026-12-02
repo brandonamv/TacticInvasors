@@ -47,6 +47,9 @@ public:
 	void SetAntLife(int32 NewAntLife);
 
 	UFUNCTION(BlueprintCallable, Category = "GameManager")
+	void SetDailyPenalty(int32 NewAntLife);
+
+	UFUNCTION(BlueprintCallable, Category = "GameManager")
 	void SetResources(int32 NewResources);
 
 	UFUNCTION(BlueprintNativeEvent, Category = "GameManager")
@@ -55,6 +58,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameConfig")
 	bool bIsSupremacyMode;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameConfig")
+	bool bIsSimulationMode;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameConfig")
 	float Speed;
@@ -106,6 +112,7 @@ public:
 
 	void ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer* Player2);
 	void ProcessPlayer(AStrategyPlayer* Player);
+	void ApplyDailyPenalty(AStrategyPlayer* Player);
 
 protected:
 
@@ -119,9 +126,11 @@ protected:
 	ASpawner* Spawner;
 
 	UPROPERTY()
-	int32 ResourcesModifier=0;
+	int32 ResourcesModifier = 0;
 	UPROPERTY()
-	int32 AntLifeModifier=0;
+	int32 AntLifeModifier = 0;
+	UPROPERTY()
+	int32 DailyPenaltyModifier = 0;
 
 	int32 InitialPasivePlayers;
 	int32 InitialAgresivePlayers;

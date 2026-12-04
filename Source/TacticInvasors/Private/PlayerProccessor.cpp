@@ -234,7 +234,7 @@ void APlayerProccessor::ProcessPlayer(AStrategyPlayer* Player)
 
 void APlayerProccessor::DailyPenalty(AStrategyPlayer* Player, float DailyModifier, float LifeModifier)
 {
-    float NewFitness = Player->GetFitness() - this->M + DailyModifier + LifeModifier;
+    float NewFitness = Player->GetFitness() - (this->M + DailyModifier) + LifeModifier;
     Player->SetFitness(NewFitness);
 }
 

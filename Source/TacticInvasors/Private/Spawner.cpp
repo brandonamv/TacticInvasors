@@ -132,7 +132,7 @@ void ASpawner::AssignFreePlayers(int32 ResourcesNeed)
 	if (!World) return;
 
 	AGameManager* GameManager = Cast<AGameManager>(GetOwner());
-
+	if (!GameManager) return;
 	
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
@@ -196,6 +196,29 @@ void ASpawner::AssignFreePlayers(int32 ResourcesNeed)
 	}
 
 	ShuffleArray(SFreePlayers);
+	if (ResourcesNeed <= 0)
+	{
+		for (AStrategyPlayer* Player : SFreePlayers)
+		{
+			if (IsValid(Player))
+			{
+				Player->StopInteraction();
+				GameManager->ApplyDailyPenalty(Player);
+				GameManager->ProcessPlayer(Player);
+			}
+		}
+		UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: ResourcesNeed is less than or equal to 0, no resources will be spawned."), *GetName());
+		if (World)
+		{
+			World->GetTimerManager().ClearTimer(BeginIterationTimerHandle);
+			if (!World->GetTimerManager().IsTimerActive(BeginIterationTimerHandle))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: No resources needed, scheduling BeginIteration in 2 seconds."), *GetName());
+				World->GetTimerManager().SetTimer(BeginIterationTimerHandle, GameManager, &AGameManager::BeginIteration, 5.0f, false);
+			}
+		}
+		return;
+	}
 	TArray<AStrategyPlayer*> PlayersToWait;
 	PlayersToWait.Reserve(SFreePlayers.Num());
 	while (!SFreePlayers.IsEmpty())

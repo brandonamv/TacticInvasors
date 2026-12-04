@@ -47,6 +47,7 @@ public:
     FVector SpawnerCenterLocation;
 
 private:
+    FTimerHandle BeginIterationTimerHandle;
     FTimerHandle SpawnPlayersTimerHandle;
     FTimerHandle DeathPlayersTimerHandle;
 	FTimerHandle KillPlayersTimerHandle;

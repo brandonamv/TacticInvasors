@@ -47,13 +47,16 @@ public:
 	void SetAntLife(int32 NewAntLife);
 
 	UFUNCTION(BlueprintCallable, Category = "GameManager")
-	void SetDailyPenalty(int32 NewAntLife);
+	void SetDailyPenalty(int32 NewDailyPenalty);
 
 	UFUNCTION(BlueprintCallable, Category = "GameManager")
 	void SetResources(int32 NewResources);
 
 	UFUNCTION(BlueprintNativeEvent, Category = "GameManager")
 	void OnInteractionChanged();
+
+	UFUNCTION(BlueprintNativeEvent, Category = "GameManager")
+	void OnGameOver();
 
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameManager/GameConfig")

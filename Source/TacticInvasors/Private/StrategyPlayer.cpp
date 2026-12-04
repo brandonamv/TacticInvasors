@@ -13,6 +13,7 @@ void AStrategyPlayer::InitializeAgent(AResource* Target)
 {
 
 	TargetResource = Target;
+	InteractionSphere->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	if (TargetResource)
 	{
 		bHasTarget = true;
@@ -188,7 +189,10 @@ void AStrategyPlayer::Tick(float DeltaTime)
 		{
 			InteractionSphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
 			InteractionSphere->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			InteractionSphere->SetSimulatePhysics(false);
 		}
+
+		InteractionSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 		TargetResource->SetTaked(this);
 		bHasTarget = false;

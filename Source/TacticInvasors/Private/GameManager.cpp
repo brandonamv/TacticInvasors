@@ -19,17 +19,17 @@ AGameManager::AGameManager()
 
 void AGameManager::SetV(int32 NewV)
 {
-	PlayerProccessor->SetV(PlayerProccessor->GetV() + NewV / 10.0f);
+	PlayerProccessor->SetV(FMath::Max(0, PlayerProccessor->GetV() + NewV / 10.0f));
 }
 
 void AGameManager::SetC(int32 NewC)
 {
-	PlayerProccessor->SetC(PlayerProccessor->GetC() + NewC / 10.0f);
+	PlayerProccessor->SetC(FMath::Max(0, PlayerProccessor->GetC() + NewC / 10.0f));
 }
 
 void AGameManager::SetM(int32 NewM)
 {
-	PlayerProccessor->SetM(PlayerProccessor->GetM() + NewM / 10.0f);
+	PlayerProccessor->SetM(FMath::Max(0, PlayerProccessor->GetM() + NewM / 10.0f));
 }
 
 void AGameManager::SetAntLife(int32 NewAntLife)
@@ -39,12 +39,17 @@ void AGameManager::SetAntLife(int32 NewAntLife)
 
 void AGameManager::SetDailyPenalty(int32 NewDailyPenalty)
 {
-	DailyPenaltyModifier += NewDailyPenalty;
+	DailyPenaltyModifier = FMath::Max(0, DailyPenaltyModifier + NewDailyPenalty);
 }
 
 void AGameManager::SetResources(int32 NewResources)
 {
 	ResourcesModifier += NewResources;
+}
+
+int32 AGameManager::GetCurrentResources() const
+{
+	return Spawner?Spawner->GetResourcesCount() : 0;
 }
 
 void AGameManager::OnInteractionChanged_Implementation()
@@ -58,17 +63,7 @@ void AGameManager::OnGameOver_Implementation()
 
 void AGameManager::BeginIteration()
 {
-	if (bIsSupremacyMode && !bIsSimulationMode) 
-	{
-		if (!CurrentAgresiveAlive || !CurrentPasiveAlive)
-		{
-			OnGameOver();
-			return;
-		}
-	}
-
-	if (!CurrentAgresiveAlive)
-	{
+	if ((!CurrentAgresiveAlive || !CurrentPasiveAlive) && !bIsSimulationMode) {
 		OnGameOver();
 		return;
 	}

@@ -33,6 +33,8 @@ public:
 	void KillPlayer(AStrategyPlayer* Player);
 
 	int32 GetFreePlayersCount() const { return SFreePlayers.Num(); }
+	int32 GetResourcesCount() const { return CurrentResources; }
+
 protected:
     virtual void BeginPlay() override;
 
@@ -51,6 +53,9 @@ private:
     FTimerHandle SpawnPlayersTimerHandle;
     FTimerHandle DeathPlayersTimerHandle;
 	FTimerHandle KillPlayersTimerHandle;
+
+	UPROPERTY()
+    int32 CurrentResources = 0;
 
 
 	void ShuffleArray(TArray<AStrategyPlayer*>& TargetArray);

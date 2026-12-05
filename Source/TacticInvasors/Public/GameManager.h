@@ -52,6 +52,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "GameManager")
 	void SetResources(int32 NewResources);
 
+	UFUNCTION(BlueprintCallable, Category = "GameManager")
+	int32 GetCurrentResources() const;
+
 	UFUNCTION(BlueprintNativeEvent, Category = "GameManager")
 	void OnInteractionChanged();
 

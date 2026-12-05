@@ -167,8 +167,8 @@ void ASpawner::AssignFreePlayers(int32 ResourcesNeed)
 		}
 	}
 
-	const int32 ActivateCount = FMath::Min(ResourcesNeed, SFreeResources.Num());
-	for (int32 i = 0; i < ActivateCount; ++i)
+	CurrentResources = FMath::Min(ResourcesNeed, SFreeResources.Num());
+	for (int32 i = 0; i < CurrentResources; ++i)
 	{
 		AResource* Resource = SFreeResources.Pop();
 		if (IsValid(Resource))

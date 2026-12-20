@@ -6,389 +6,277 @@
 #include "Agresive.h"
 #include "StrategyPlayer.h"
 #include "Resource.h"
-#include "PlayerProccessor.h"
+#include "GameManager.h"
 
 #include "Engine/World.h"
 #include "TimerManager.h"
-#include "Containers/UnrealString.h" // For FString operations, usually in CoreMinimal.h
+#include "Components/SphereComponent.h"
+
+ASpawner::ASpawner()
+{
+	// Inicializamos variables con valores por defecto seguros
+	SpawnAreaSize = FVector(1000.0f, 1000.0f, 150.0f);
+	SpawnerCenterLocation = FVector::ZeroVector;
+
+}
+
+void ASpawner::ShuffleArray(TArray<AStrategyPlayer*>& TargetArray)
+{
+	const int32 Count = TargetArray.Num();
+	if (Count <= 1)
+	{
+		return;
+	}
+
+	AGameManager* GameManager = Cast<AGameManager>(GetOwner());
+	for (int32 i = 0; i < Count - 1; ++i)
+	{
+		const int32 j = FMath::RandRange(i, Count - 1);
+		if (i != j)
+		{
+			if (TargetArray.IsValidIndex(i) && TargetArray.IsValidIndex(j))
+			{
+				TargetArray.Swap(i, j);
+				GameManager->ApplyDailyPenalty(TargetArray[i]);
+			}
+		}
+	}
+}
 
 void ASpawner::PushFreeResource(AResource* Resource)
 {
-    if (!Resource)
-    {
-        return;
-    }
+	if (!Resource)
+	{
+		return;
+	}
 
-    // Store resource in the free pool
-    SFreeResources.Push(Resource);
+	AGameManager* GameManager = Cast<AGameManager>(GetOwner());
+	GameManager->ProcessPlayer(Resource->APlayer1);
+	GameManager->ProcessPlayer(Resource->APlayer2);
 
-    UStaticMeshComponent* Mesh = Resource->FindComponentByClass<UStaticMeshComponent>();
-    if (Mesh)
-        Mesh->SetSimulatePhysics(true);
+	SFreeResources.Push(Resource);
 
-    UE_LOG(LogTemp, Log, TEXT("Resource free [%s]: Resources Freed %d"),
-        *Resource->GetName(), SFreeResources.Num());
+	UStaticMeshComponent* Mesh = Resource->FindComponentByClass<UStaticMeshComponent>();
+	if (Mesh)
+		Mesh->SetSimulatePhysics(true);
 }
-AResource* ASpawner::PopFreeResource(AStrategyPlayer* Player)
+
+AResource* ASpawner::PopFreeResource()
 {
-    // Pop from active list (use Last element semantics) but keep consistent types
-    if (SActiveResources.Num() == 0)
-    {
-        return nullptr;
-    }
+	if (SActiveResources.Num() == 0)
+	{
+		return nullptr;
+	}
 
-    // Pop the last active resource
-    AResource* Resource = SActiveResources.Pop();
-    if (!IsValid(Resource))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("PopFreeResource: popped invalid resource."));
-        return nullptr;
-    }
+	AResource* Resource = SActiveResources.Pop();
+	if (!IsValid(Resource))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("PopFreeResource: popped invalid resource."));
+		return nullptr;
+	}
 
-    // Claim one player slot on the resource
-    Resource->SetAsigned(Player);
+	UStaticMeshComponent* Mesh = Resource->GetMesh();
+	FVector BaseLocation = SpawnerCenterLocation.IsZero() ? GetActorLocation() : SpawnerCenterLocation;
+	FVector SpawnLocation = BaseLocation + FVector(
+		2 * FMath::FRandRange(-SpawnAreaSize.X, SpawnAreaSize.X),
+		2 * FMath::FRandRange(-SpawnAreaSize.Y, SpawnAreaSize.Y),
+		200.0f
+	);
+	Resource->SetActorLocation(SpawnLocation);
+	if (Mesh)
+	{
+		Mesh->SetWorldLocation(SpawnLocation);
+		Mesh->SetSimulatePhysics(false);
+	}
 
-    // If resource still has free slots, put it back into the active pool
-    if (Resource->Aviable())
-    {
-        UStaticMeshComponent* Mesh = Resource->FindComponentByClass<UStaticMeshComponent>();
-        FVector BaseLocation = SpawnerCenterLocation.IsZero() ? GetActorLocation() : SpawnerCenterLocation;
-        FVector SpawnLocation = BaseLocation + FVector(
-            FMath::FRandRange(-SpawnAreaSize.X, SpawnAreaSize.X),
-            FMath::FRandRange(-SpawnAreaSize.Y, SpawnAreaSize.Y),
-            150.0f
-        );
-        Resource->SetActorLocation(SpawnLocation);
-        if (Mesh)
-        {
-            Mesh->SetWorldLocation(SpawnLocation);
-            Mesh->SetSimulatePhysics(false);
-        }
-        SActiveResources.Add(Resource);
-    }
-    else
-    {
-        // When resource is full, start processing the two players
-        // Ensure resource->APlayer1 and resource->APlayer2 are valid
-        if (Resource->APlayer1 && Resource->APlayer2)
-        {
-            this->ProcessPlayers(Player, Resource->APlayer1);
-        }
-        else
-        {
-            UE_LOG(LogTemp, Warning, TEXT("PopFreeResource: Resource full but one or both players null."));
-        }
-    }
-
-    return Resource;
+	return Resource;
 }
 
 void ASpawner::PushFreePlayer(AStrategyPlayer* Player)
 {
-    if (!IsValid(Player))
-    {
-        return;
-    }
+	if (!IsValid(Player))
+	{
+		return;
+	}
 
-    SActivePlayers.Pop();
+	SActivePlayers.Pop();
 
-    // Safely call processor if available
-    if (IsValid(APlayerProcessor))
-    {
-        APlayerProcessor->ProcessPlayer(Player);
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("PushFreePlayer: APlayerProcessor is null. Player=%s"), *Player->GetName());
-    }
+	if (!this->SActivePlayers.IsEmpty())
+	{
+		return;
+	}
 
-    if (!this->SActivePlayers.IsEmpty())
-    {
-        return;
-    }
+	if (UWorld* World = GetWorld())
+	{
+		if (!World->GetTimerManager().IsTimerActive(SpawnPlayersTimerHandle))
+		{
+			AGameManager* GameManager = Cast<AGameManager>(GetOwner());
 
-    // Schedule a non-blocking delayed call instead of blocking the game thread
-    if (UWorld* World = GetWorld())
-    {
-        if (!World->GetTimerManager().IsTimerActive(SpawnPlayersTimerHandle))
-        {
-            World->GetTimerManager().SetTimer(SpawnPlayersTimerHandle, this, &ASpawner::AssignFreePlayers, 2.0f, false);
-        }
-    }
+			World->GetTimerManager().SetTimer(SpawnPlayersTimerHandle, GameManager, &AGameManager::BeginIteration, 2.0f, false);
+		}
+	}
 }
 
 void ASpawner::PushWaitingPlayer(AStrategyPlayer* Player)
 {
-    if (!IsValid(Player))
-    {
-        return;
-    }
-    this->SFreePlayers.Add(Player);
+	if (!IsValid(Player))
+	{
+		return;
+	}
+	this->SFreePlayers.Add(Player);
 }
 
-void ASpawner::AssignFreePlayers()
+void ASpawner::AssignFreePlayers(int32 ResourcesNeed)
 {
-    UWorld* World = GetWorld();
-    if (!World) return;
+	UWorld* World = GetWorld();
+	if (!World) return;
 
-    if (CurrentIteration > MaxIterations) 
-    {
-        return;
-    }
-    else
-    {
-        CurrentIteration++;
-    }
+	AGameManager* GameManager = Cast<AGameManager>(GetOwner());
+	if (!GameManager) return;
+	
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	FVector BaseLocation = SpawnerCenterLocation.IsZero() ? GetActorLocation() : SpawnerCenterLocation;
+	FRotator SpawnRotation = FRotator::ZeroRotator;
 
-    FActorSpawnParameters SpawnParams;
-    SpawnParams.Owner = this;
-    SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-    FVector BaseLocation = SpawnerCenterLocation.IsZero() ? GetActorLocation() : SpawnerCenterLocation;
-    FRotator SpawnRotation = FRotator::ZeroRotator;
 
-    const int32 ResourcesNeed = SFreePlayers.Num() / 2;
-
-    // Ensure we have at least ResourcesNeed resources: spawn missing ones if class available
-    if (ResourcesNeed > SFreeResources.Num())
-    {
-        UE_LOG(LogTemp, Log, TEXT("Spawner [%s]: Not enough free resources. Need: %d, Available: %d"), *GetName(), ResourcesNeed, SFreeResources.Num());
-        if (!ResourceClass)
-        {
-            UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: ResourceClass is not set, cannot spawn resources."), *GetName());
-        }
-        else
-        {
-            const int32 ToSpawn = ResourcesNeed - SFreeResources.Num();
-            SFreeResources.Reserve(SFreeResources.Num() + ToSpawn);
-            for (int32 i = 0; i < ToSpawn; ++i)
-            {
-                AResource* NewResource = World->SpawnActor<AResource>(ResourceClass, BaseLocation, SpawnRotation, SpawnParams);
-                if (NewResource)
-                {
-                    NewResource->SetActorHiddenInGame(true);
-                    SFreeResources.Push(NewResource);
-                }
-                else
-                {
-                    UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn Resource (attempt %d of %d)"), *GetName(), i + 1, ToSpawn);
-                }
-            }
-        }
-    }
-
-    // Activate exactly the number of resources we need (or as many as available)
-    const int32 ActivateCount = FMath::Min(ResourcesNeed, SFreeResources.Num());
-    for (int32 i = 0; i < ActivateCount; ++i)
-    {
-        AResource* Resource = SFreeResources.Pop();
-        if (IsValid(Resource))
-        {
-            Resource->SetActorHiddenInGame(false);
-            SActiveResources.Push(Resource);
-        }
-    }
-
-    // Ensure remaining free resources are hidden
-    for (AResource* Remaining : SFreeResources)
-    {
-        if (IsValid(Remaining))
-        {
-            Remaining->SetActorHiddenInGame(true);
-        }
-    }
-
-    // Hide dead players (reuse list elements safely)
-    for (AAgresive* DeadA : SDeadAgresives)
-    {
-        if (IsValid(DeadA)) DeadA->SetActorHiddenInGame(true);
-    }
-    for (APasive* DeadP : SDeadPasives)
-    {
-        if (IsValid(DeadP)) DeadP->SetActorHiddenInGame(true);
-    }
-
-    // Shuffle free players and initialize them: move initialized ones to active, keep others waiting
-    ShuffleArray(SFreePlayers);
-    TArray<AStrategyPlayer*> PlayersToWait;
-    PlayersToWait.Reserve(SFreePlayers.Num());
-
-    while (!SFreePlayers.IsEmpty())
-    {
-        AStrategyPlayer* Player = SFreePlayers.Pop();
-        if (IsValid(Player) && Player->InitializeAgent())
-        {
-            SActivePlayers.Push(Player);
-        }
-        else
-        {
-            PlayersToWait.Push(Player);
-        }
-    }
-
-    // Return the waiting players to the free list (preserve order not required)
-    if (!PlayersToWait.IsEmpty())
-    {
-        SFreePlayers.Append(PlayersToWait);
-    }
-}
-
-ASpawner::ASpawner()
-{
-    // Inicializamos variables con valores por defecto seguros
-    InitialAgresivePlayers = 5;
-    InitialPasivePlayers = 5;
-    InitialResourcePlayers = 5;
-    SpawnAreaSize = FVector(500.0f, 500.0f, 100.0f);
-    SpawnerCenterLocation = FVector::ZeroVector;
-
-}
-
-void ASpawner::BeginPlay()
-{
-    Super::BeginPlay();
-    if (!APlayerProcessor)
-    {
-        APlayerProcessor = GetWorld()->SpawnActor<APlayerProccessor>();
-        if (APlayerProcessor)
-        {
-			APlayerProcessor->SetOwner(this);
-            APlayerProcessor->Initialize();
-            InitialAgresivePlayers = APlayerProcessor->GetInitialAgresivePlayers();
-            InitialPasivePlayers = APlayerProcessor->GetInitialPasivePlayers();
-            MaxIterations = APlayerProcessor->GetMaxIteractions();
-            Speed = APlayerProcessor->GetSpeed();
+	if (ResourcesNeed > SFreeResources.Num())
+	{
+		if (!GameManager->ResourceClass)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: ResourceClass is not set, cannot spawn resources."), *GetName());
 		}
-    }
-    this->SpawnAgents();
-}
+		else
+		{
+			const int32 ToSpawn = ResourcesNeed - SFreeResources.Num();
+			SFreeResources.Reserve(SFreeResources.Num() + ToSpawn);
+			for (int32 i = 0; i < ToSpawn; ++i)
+			{
+				AResource* NewResource = World->SpawnActor<AResource>(GameManager->ResourceClass, BaseLocation, SpawnRotation, SpawnParams);
+				if (NewResource)
+				{
+					NewResource->SetActorHiddenInGame(true);
+					SFreeResources.Push(NewResource);
+				}
+				else
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn Resource (attempt %d of %d)"), *GetName(), i + 1, ToSpawn);
+				}
+			}
+		}
+	}
 
-// Replacement: SpawnAgents method refactor for clearer, safer spawning and less duplication.
-void ASpawner::SpawnAgents()
-{
-    // Plan (pseudocode):
-    // 1. Validate World and compute BaseLocation & SpawnRotation.
-    // 2. Prepare SpawnParams and compute InitialResourcePlayers (at least 1).
-    // 3. Reserve space in SFreeResources to avoid reallocations.
-    // 4. Provide a small helper to compute randomized spawn locations.
-    // 5. Spawn resources in one block if ResourceClass is valid; log once if missing.
-    // 6. Spawn aggressive players in one loop, logging failures but avoiding per-iteration class checks.
-    // 7. Spawn passive players in one loop, same pattern.
-    // 8. Call AssignFreePlayers() at the end.
-    // The goal: reduce duplication, check classes once, keep behavior identical.
+	CurrentResources = FMath::Min(ResourcesNeed, SFreeResources.Num());
+	for (int32 i = 0; i < CurrentResources; ++i)
+	{
+		AResource* Resource = SFreeResources.Pop();
+		if (IsValid(Resource))
+		{
+			Resource->SetActorHiddenInGame(false);
+			SActiveResources.Push(Resource);
+		}
+	}
 
-    UWorld* World = GetWorld();
-    if (!World)
-    {
-        return;
-    }
+	for (AResource* Remaining : SFreeResources)
+	{
+		if (IsValid(Remaining))
+		{
+			Remaining->SetActorHiddenInGame(true);
+		}
+	}
 
-    FVector BaseLocation = SpawnerCenterLocation.IsZero() ? GetActorLocation() : SpawnerCenterLocation;
-    FRotator SpawnRotation = FRotator::ZeroRotator;
+	for (AAgresive* DeadA : SDeadAgresives)
+	{
+		if (IsValid(DeadA)) DeadA->SetActorHiddenInGame(true);
+	}
+	for (APasive* DeadP : SDeadPasives)
+	{
+		if (IsValid(DeadP)) DeadP->SetActorHiddenInGame(true);
+	}
 
-    FActorSpawnParameters SpawnParams;
-    SpawnParams.Owner = this;
-    SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	ShuffleArray(SFreePlayers);
+	if (ResourcesNeed <= 0)
+	{
+		for (AStrategyPlayer* Player : SFreePlayers)
+		{
+			if (IsValid(Player))
+			{
+				Player->StopInteraction();
+				GameManager->ApplyDailyPenalty(Player);
+				GameManager->ProcessPlayer(Player);
+			}
+		}
+		UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: ResourcesNeed is less than or equal to 0, no resources will be spawned."), *GetName());
+		if (World)
+		{
+			World->GetTimerManager().ClearTimer(BeginIterationTimerHandle);
+			if (!World->GetTimerManager().IsTimerActive(BeginIterationTimerHandle))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: No resources needed, scheduling BeginIteration in 2 seconds."), *GetName());
+				World->GetTimerManager().SetTimer(BeginIterationTimerHandle, GameManager, &AGameManager::BeginIteration, 5.0f, false);
+			}
+		}
+		return;
+	}
+	TArray<AStrategyPlayer*> PlayersToWait;
+	PlayersToWait.Reserve(SFreePlayers.Num());
+	while (!SFreePlayers.IsEmpty())
+	{
+		AStrategyPlayer* Player1 = SFreePlayers.Pop();
+		AStrategyPlayer* Player2 = SFreePlayers.IsEmpty() ? nullptr : SFreePlayers.Pop();
+		Player1->StopInteraction();
+		if (Player2) Player2->StopInteraction();
 
-    // Ensure at least one resource is available
-    InitialResourcePlayers = FMath::Max((InitialAgresivePlayers + InitialPasivePlayers) / 2, 1);
+		AResource* TargetResource = PopFreeResource();
+		if (!IsValid(TargetResource))
+		{
+			if (Player1->GetFitness() > 0)
+			{
+				PlayersToWait.Push(Player1);
+			}
+			else
+			{
+				Player1->SetFitness(GameManager->GetInitialFitness());
+				this->KillPlayer(Player1);
+			}
+			if (Player2 == nullptr)
+			{
+				continue;
+			}
+			if (Player2->GetFitness() > 0)
+			{
+				PlayersToWait.Push(Player2);
+			}
+			else
+			{
+				Player2->SetFitness(GameManager->GetInitialFitness());
+				this->KillPlayer(Player2);
+			}
+			continue;
+		}
 
-    // Reserve to reduce reallocations
-    SFreeResources.Reserve(SFreeResources.Num() + InitialResourcePlayers);
+		if (Player2 == nullptr)
+		{
+			continue;
+		}
 
-    // Helper: random location generator
-    auto RandomPlayerLocation = [&](float AreaMultiplier = 2.0f)->FVector
-    {
-        return BaseLocation + FVector(
-            FMath::FRandRange(-SpawnAreaSize.X * AreaMultiplier, SpawnAreaSize.X * AreaMultiplier),
-            FMath::FRandRange(-SpawnAreaSize.Y * AreaMultiplier, SpawnAreaSize.Y * AreaMultiplier),
-            FMath::FRandRange(50.0f, 50.0f + SpawnAreaSize.Z)
-        );
-    };
+		if (IsValid(TargetResource))
+		{
+			TargetResource->SetAsigned(Player1, Player2);
+			SActivePlayers.Push(Player1);
+			SActivePlayers.Push(Player2);
+			GameManager->ProcessPlayers(Player1, Player2);
+		}
 
-    // Spawn resources if class provided, log once if not
-    if (!ResourceClass)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: ResourceClass is not set, cannot spawn resources."), *GetName());
-    }
-    else
-    {
-        for (int32 i = 0; i < InitialResourcePlayers; ++i)
-        {
-            AResource* NewResource = World->SpawnActor<AResource>(ResourceClass, BaseLocation, SpawnRotation, SpawnParams);
-            if (NewResource)
-            {
-                SFreeResources.Push(NewResource);
-                NewResource->SetActorHiddenInGame(true);
-            }
-            else
-            {
-                UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn Resource (index %d)"), *GetName(), i);
-            }
-        }
-    }
 
-    // Spawn aggressive players
-    if (!AgresiveClass)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: AgresiveClass is not set, skipping aggressive player spawn."), *GetName());
-    }
-    else
-    {
-        SFreePlayers.Reserve(SFreePlayers.Num() + InitialAgresivePlayers);
-        for (int32 i = 0; i < InitialAgresivePlayers; ++i)
-        {
-            FVector SpawnLocation = RandomPlayerLocation(2.0f);
-            AAgresive* NewAgresive = World->SpawnActor<AAgresive>(AgresiveClass, SpawnLocation, SpawnRotation, SpawnParams);
-            if (NewAgresive)
-            {
-                NewAgresive->SetAggresive(true);
-                NewAgresive->SetSpeed(Speed);
-                SFreePlayers.Add(NewAgresive);
-                ++CurrentAgresivePlayers;
-            }
-            else
-            {
-                UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn AAgresive (index %d)"), *GetName(), i);
-            }
-        }
-    }
+	}
 
-    // Spawn passive players
-    if (!PasiveClass)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: PasiveClass is not set, skipping passive player spawn."), *GetName());
-    }
-    else
-    {
-        SFreePlayers.Reserve(SFreePlayers.Num() + InitialPasivePlayers);
-        for (int32 i = 0; i < InitialPasivePlayers; ++i)
-        {
-            FVector SpawnLocation = RandomPlayerLocation(2.0f);
-            APasive* NewPasive = World->SpawnActor<APasive>(PasiveClass, SpawnLocation, SpawnRotation, SpawnParams);
-            if (NewPasive)
-            {
-                NewPasive->SetAggresive(false);
-                NewPasive->SetSpeed(Speed);
-                SFreePlayers.Add(NewPasive);
-                ++CurrentPasivePlayers;
-            }
-            else
-            {
-                UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn APasive (index %d)"), *GetName(), i);
-            }
-        }
-    }
 
-    // Finalize initial population
-    this->AssignFreePlayers();
-}
-
-void ASpawner::ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer* Player2)
-{
-    if (APlayerProcessor)
-    {
-        APlayerProcessor->ProcessPlayers(Player1, Player2);
-    }
+	if (!PlayersToWait.IsEmpty())
+	{
+		SFreePlayers.Append(PlayersToWait);
+	}
 }
 
 void ASpawner::SpawnPlayer(AStrategyPlayer* Player)
@@ -398,12 +286,13 @@ void ASpawner::SpawnPlayer(AStrategyPlayer* Player)
 		return;
 	}
 
-	// Base spawn info
-	FVector PlayerLocation = Player->GetActorLocation();
+	AGameManager* GameManager = Cast<AGameManager>(GetOwner());
+
+	FVector PlayerLocation = Player->GetInteractionSphere()->GetComponentLocation();
 
 	FVector SpawnLocation = PlayerLocation;
-	SpawnLocation.Z -= 100.0f;
-	SpawnLocation.X += 10.0f;
+	SpawnLocation.Z += 150.0f;
+	SpawnLocation.X += 100.0f;
 	FRotator SpawnRotation = FRotator::ZeroRotator;
 
 	FActorSpawnParameters SpawnParams;
@@ -413,84 +302,106 @@ void ASpawner::SpawnPlayer(AStrategyPlayer* Player)
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	// Helper to handle reuse or spawn for either aggressive or passive players
 	auto SpawnOrReuse = [&](bool bAggressive)
-	{
-		if (bAggressive)
 		{
-			++CurrentAgresivePlayers;
-			// Try reuse dead aggressive
-			if (SDeadAgresives.Num() > 0)
+			if (bAggressive)
 			{
-				AAgresive* ReusedAgresive = SDeadAgresives.Pop();
-				if (IsValid(ReusedAgresive))
+				GameManager->CurrentAgresiveSpawns++;
+				++GameManager->CurrentAgresiveAlive;
+				if (!SDeadAgresives.IsEmpty())
 				{
-					ReusedAgresive->SetActorHiddenInGame(false);
-					ReusedAgresive->SetActorLocation(SpawnLocation);
-					ReusedAgresive->UpdateMeshLocation();
-					this->PushWaitingPlayer(ReusedAgresive);
+					AAgresive* ReusedAgresive = nullptr;
+					for (AAgresive* Candidate : SDeadAgresives)
+					{
+						if (IsValid(Candidate))
+						{
+							ReusedAgresive = Candidate;
+							break;
+						}
+					}
+
+					if (ReusedAgresive)
+					{
+						ReusedAgresive->StopInteraction();
+						ReusedAgresive->SetActorHiddenInGame(false);
+						ReusedAgresive->GetInteractionSphere()->SetWorldLocation(SpawnLocation);
+						ReusedAgresive->SetSpeed(GameManager->Speed);
+						ReusedAgresive->SetFitness(GameManager->GetInitialFitness());
+						this->PushWaitingPlayer(ReusedAgresive);
+						SDeadAgresives.Remove(ReusedAgresive);
+					}
+
+					return;
 				}
-				return;
-			}
 
-			// Spawn new aggressive if possible
-			if (!AgresiveClass)
-			{
-				UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: AgresiveClass is not set, cannot spawn aggressive player."), *GetName());
-				return;
-			}
+				if (!GameManager->AgresiveClass)
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: AgresiveClass is not set, cannot spawn aggressive player."), *GetName());
+					return;
+				}
 
-			AStrategyPlayer* NewPlayer = World->SpawnActor<AStrategyPlayer>(AgresiveClass, SpawnLocation, SpawnRotation, SpawnParams);
-			if (NewPlayer)
-			{
-				NewPlayer->SetAggresive(true);
-                NewPlayer->SetSpeed(Speed);
-				this->PushWaitingPlayer(NewPlayer);
+				AStrategyPlayer* NewPlayer = World->SpawnActor<AStrategyPlayer>(GameManager->AgresiveClass, SpawnLocation, SpawnRotation, SpawnParams);
+				if (NewPlayer)
+				{
+					NewPlayer->SetAggresive(true);
+					NewPlayer->SetSpeed(GameManager->Speed);
+					NewPlayer->SetFitness(GameManager->GetInitialFitness());
+					this->PushWaitingPlayer(NewPlayer);
+				}
+				else
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn aggressive player."), *GetName());
+				}
 			}
 			else
 			{
-				UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn aggressive player."), *GetName());
-			}
-		}
-		else
-		{
-			++CurrentPasivePlayers;
-			// Try reuse dead passive
-			if (SDeadPasives.Num() > 0)
-			{
-				APasive* ReusedPasive = SDeadPasives.Pop();
-				if (IsValid(ReusedPasive))
+				GameManager->CurrentPasiveSpawns++;
+				++GameManager->CurrentPasiveAlive;
+				if (!SDeadPasives.IsEmpty())
 				{
-					ReusedPasive->SetActorHiddenInGame(false);
-					ReusedPasive->SetActorLocation(SpawnLocation);
-                    ReusedPasive->UpdateMeshLocation();
-					this->PushWaitingPlayer(ReusedPasive);
+					APasive* ReusedPasive = nullptr;
+					for (APasive* Candidate : SDeadPasives)
+					{
+						if (IsValid(Candidate))
+						{
+							ReusedPasive = Candidate;
+							break;
+						}
+					}
+					if (ReusedPasive)
+					{
+						ReusedPasive->StopInteraction();
+						ReusedPasive->SetActorHiddenInGame(false);
+						ReusedPasive->GetInteractionSphere()->SetWorldLocation(SpawnLocation);
+						ReusedPasive->SetSpeed(GameManager->Speed);
+						ReusedPasive->SetFitness(GameManager->GetInitialFitness());
+						this->PushWaitingPlayer(ReusedPasive);
+						SDeadPasives.Remove(ReusedPasive);
+					}
+					return;
 				}
-				return;
-			}
 
-			// Spawn new passive if possible
-			if (!PasiveClass)
-			{
-				UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: PasiveClass is not set, cannot spawn passive player."), *GetName());
-				return;
-			}
+				if (!GameManager->PasiveClass)
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: PasiveClass is not set, cannot spawn passive player."), *GetName());
+					return;
+				}
 
-			AStrategyPlayer* NewPlayer = World->SpawnActor<AStrategyPlayer>(PasiveClass, SpawnLocation, SpawnRotation, SpawnParams);
-			if (NewPlayer)
-			{
-				NewPlayer->SetAggresive(false);
-                NewPlayer->SetSpeed(Speed);
-				this->PushWaitingPlayer(NewPlayer);
+				AStrategyPlayer* NewPlayer = World->SpawnActor<AStrategyPlayer>(GameManager->PasiveClass, SpawnLocation, SpawnRotation, SpawnParams);
+				if (NewPlayer)
+				{
+					NewPlayer->SetAggresive(false);
+					NewPlayer->SetSpeed(GameManager->Speed);
+					NewPlayer->SetFitness(GameManager->GetInitialFitness());
+					this->PushWaitingPlayer(NewPlayer);
+				}
+				else
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn passive player."), *GetName());
+				}
 			}
-			else
-			{
-				UE_LOG(LogTemp, Warning, TEXT("Spawner [%s]: Failed to spawn passive player."), *GetName());
-			}
-		}
-	};
+		};
 
-	// Execute helper based on the desired aggression
 	SpawnOrReuse(Player->IsAggresive());
 }
 
@@ -501,19 +412,34 @@ void ASpawner::KillPlayer(AStrategyPlayer* Player)
 		return;
 	}
 
+	AGameManager* GameManager = Cast<AGameManager>(GetOwner());
+
+	TWeakObjectPtr<AStrategyPlayer> WeakPlayer = Player;
+
+	if (UWorld* World = GetWorld())
+	{
+		if (!World->GetTimerManager().IsTimerActive(KillPlayersTimerHandle))
+		{
+			World->GetTimerManager().SetTimer(KillPlayersTimerHandle, [this, WeakPlayer]()
+				{
+					if (AStrategyPlayer* ResolvedPlayer = WeakPlayer.Get())
+					{
+						ResolvedPlayer->StopInteraction();
+						ResolvedPlayer->KillPlayer();
+					}
+				}, 1.0f, false);
+		}
+	}
+
 	if (Player->IsAggresive())
 	{
-		// Safely decrement, never below zero
-		CurrentAgresivePlayers = FMath::Max(0, CurrentAgresivePlayers - 1);
+		GameManager->CurrentAgresiveDeaths++;
+		GameManager->CurrentAgresiveAlive = FMath::Max(0, GameManager->CurrentAgresiveAlive - 1);
 
-		// Ensure we only add valid AAgresive instances and avoid duplicates
 		AAgresive* AsAgg = Cast<AAgresive>(Player);
 		if (AsAgg)
 		{
-			if (!SDeadAgresives.Contains(AsAgg))
-			{
-				SDeadAgresives.Add(AsAgg);
-			}
+			SDeadAgresives.Add(AsAgg);
 		}
 		else
 		{
@@ -522,21 +448,22 @@ void ASpawner::KillPlayer(AStrategyPlayer* Player)
 	}
 	else
 	{
-		// Safely decrement, never below zero
-		CurrentPasivePlayers = FMath::Max(0, CurrentPasivePlayers - 1);
+		GameManager->CurrentPasiveDeaths++;
+		GameManager->CurrentPasiveAlive= FMath::Max(0, GameManager->CurrentPasiveAlive - 1);
 
-		// Ensure we only add valid APasive instances and avoid duplicates
 		APasive* AsPas = Cast<APasive>(Player);
 		if (AsPas)
 		{
-			if (!SDeadPasives.Contains(AsPas))
-			{
-				SDeadPasives.Add(AsPas);
-			}
+			SDeadPasives.Add(AsPas);
 		}
 		else
 		{
 			UE_LOG(LogTemp, Warning, TEXT("KillPlayer: expected APasive but cast failed for %s"), *Player->GetName());
 		}
 	}
+}
+
+void ASpawner::BeginPlay()
+{
+	Super::BeginPlay();
 }

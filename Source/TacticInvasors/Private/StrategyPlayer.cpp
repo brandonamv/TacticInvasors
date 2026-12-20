@@ -1,119 +1,217 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "StrategyPlayer.h"
-#include "Spawner.h"
 #include "Resource.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/BillboardComponent.h" // Required for UBillboardComponent
 
-// Sets default values
 AStrategyPlayer::AStrategyPlayer()
 {
- 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = true;
 }
 
-bool AStrategyPlayer::InitializeAgent()
+void AStrategyPlayer::InitializeAgent(AResource* Target)
 {
-	ASpawner* InSpawner = Cast<ASpawner>(GetOwner());
-	if (!IsValid(InSpawner))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s]: InitializeAgent: Owner is not a valid ASpawner."), *GetName());
-		return false;
-	}
 
-	TargetResource = InSpawner->PopFreeResource(this);
+	TargetResource = Target;
+	InteractionSphere->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	if (TargetResource)
 	{
 		bHasTarget = true;
-		UE_LOG(LogTemp, Log, TEXT("[%s]: Assigned target resource [%s]."), *GetName(), *TargetResource->GetName());
-		return true;
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s]: No available resources from spawner."), *GetName());
-		return false;
 	}
 }
 
-void AStrategyPlayer::UpdateMeshLocation()
+void AStrategyPlayer::PlayInteraction(bool isAgresive)
 {
-	UStaticMeshComponent* Mesh = FindComponentByClass<UStaticMeshComponent>();
-	if (Mesh)
+	if (!UwSameInteraction || !UwDistinctInteraction)
 	{
-		FVector ActorLocation = GetActorLocation();
-		Mesh->SetWorldLocation(ActorLocation);
+		UE_LOG(LogTemp, Error, TEXT("[%s]: PlayInteraction: One of the interaction billboards is null. Verify initialization in BeginPlay."), *GetName());
+		return;
 	}
-	else
+
+	SetActorLocation(InteractionSphere->GetComponentLocation());
+
+	if (UWorld* World = GetWorld())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s]: UpdateMeshLocation: No static mesh component found."), *GetName());
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (APlayerCameraManager* CameraManager = PC->PlayerCameraManager)
+			{
+				const FVector CameraRight = CameraManager->GetActorRightVector();
+				const FVector CameraUp = CameraManager->GetActorUpVector();
+
+				const float OffsetRight = 45.0f;
+				const float OffsetUp = 120.0f;
+
+				const FVector TargetLocation = InteractionSphere->GetComponentLocation()
+					+ (CameraRight * OffsetRight)
+					+ (CameraUp * OffsetUp);
+
+				this->UwDistinctInteraction->SetWorldLocation(TargetLocation);
+				this->UwSameInteraction->SetWorldLocation(TargetLocation);
+			}
+		}
+	}
+
+	this->UwDeathInteraction->SetHiddenInGame(true); // Hide the death interaction billboard
+	if (bIsAgresive == isAgresive)
+	{
+		this->UwSameInteraction->SetHiddenInGame(false); // Show the 'same' interaction billboard
+		PlayerState = EPlayerState::SAME;
+	}
+	else {
+		this->UwDistinctInteraction->SetHiddenInGame(false); // Show the 'distinct' interaction billboard
+		PlayerState = EPlayerState::DISTINCT;
 	}
 }
 
-// Called when the game starts or when spawned
+void AStrategyPlayer::StopInteraction()
+{
+	if (!UwDistinctInteraction || !UwSameInteraction || !UwDeathInteraction)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s]: StopInteraction: One of the interaction billboards is null. Cannot hide."), *GetName());
+		return;
+	}
+	PlayerState = EPlayerState::IDLE;
+	this->UwDistinctInteraction->SetHiddenInGame(true);
+	this->UwSameInteraction->SetHiddenInGame(true);
+	this->UwDeathInteraction->SetHiddenInGame(true);
+}
+
+void AStrategyPlayer::KillPlayer()
+{
+	if (!UwDeathInteraction)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s]: KillPlayer: Death interaction billboard is null. Cannot show."), *GetName());
+		return;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (APlayerCameraManager* CameraManager = PC->PlayerCameraManager)
+			{
+				const FVector CameraRight = CameraManager->GetActorRightVector();
+				const FVector CameraUp = CameraManager->GetActorUpVector();
+
+				// Ajusta estas magnitudes en unidades Unreal
+				const float OffsetRight = 45.0f;
+				const float OffsetUp = 120.0f;
+
+				const FVector TargetLocation = InteractionSphere->GetComponentLocation()
+					+ (CameraRight * OffsetRight)
+					+ (CameraUp * OffsetUp);
+
+				this->UwDeathInteraction->SetWorldLocation(TargetLocation);
+				
+			}
+		}
+	}
+	SetActorLocation(InteractionSphere->GetComponentLocation());
+	this->UwDeathInteraction->SetHiddenInGame(false); 
+	PlayerState = EPlayerState::DEATH;
+}
+
 void AStrategyPlayer::BeginPlay()
 {
 	Super::BeginPlay();
+
+	InteractionSphere = FindComponentByClass<USphereComponent>();
 	
+	// Buscar y asignar UwDistinctInteraction como UBillboardComponent
+	UBillboardComponent* DistinctInteractionBillboardComponent = FindComponentByTag<UBillboardComponent>(FName("DistinctInteraction"));
+	if (DistinctInteractionBillboardComponent)
+	{
+		UwDistinctInteraction = DistinctInteractionBillboardComponent;
+		if (UwDistinctInteraction)
+		{
+			UwDistinctInteraction->SetHiddenInGame(true); 
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("[%s]: DistinctInteractionBillboardComponent with tag 'DistinctInteraction' NOT FOUND."), *GetName());
+	}
+
+	// Buscar y asignar UwSameInteraction como UBillboardComponent
+	UBillboardComponent* SameInteractionBillboardComponent = FindComponentByTag<UBillboardComponent>(FName("SameInteraction"));
+	if (SameInteractionBillboardComponent)
+	{
+		UwSameInteraction = SameInteractionBillboardComponent;
+		if (UwSameInteraction)
+		{
+			UwSameInteraction->SetHiddenInGame(true);
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("[%s]: SameInteractionBillboardComponent with tag 'SameInteraction' NOT FOUND."), *GetName());
+	}
+
+	UBillboardComponent* DeathInteractionBillboardComponent = FindComponentByTag<UBillboardComponent>(FName("DeathInteraction"));
+	if (DeathInteractionBillboardComponent)
+	{
+		UwDeathInteraction = DeathInteractionBillboardComponent;
+		if (UwDeathInteraction)
+		{
+			UwDeathInteraction->SetHiddenInGame(true); 
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("[%s]: DeathInteractionBillboardComponent with tag 'DeathInteraction' NOT FOUND."), *GetName());
+	}
 }
 
-// Called every frame
 void AStrategyPlayer::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (!TargetResource)
+	if (!IsValid(TargetResource) || !IsValid(InteractionSphere) || !bHasTarget)
 	{
-		
-		return;
-	}
-
-	if (!bHasTarget)
-	{
-		UStaticMeshComponent* Mesh = FindComponentByClass<UStaticMeshComponent>();
-		if (Mesh->IsSimulatingPhysics())
+		if (IsValid(InteractionSphere) && InteractionSphere->IsSimulatingPhysics())
 		{
-			Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
-			Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			InteractionSphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			InteractionSphere->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 		}
+
 		return;
 	}
 
-	UStaticMeshComponent* Mesh = FindComponentByClass<UStaticMeshComponent>();
-	if (!Mesh)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s]: No static mesh component found."), *GetName());
-		return;
-	}
+	const FVector CurrentPhysicalLocation = InteractionSphere->GetComponentLocation();
+	const FVector GoalLocation = TargetResource->GetActorLocation();
 
-	FVector CurrentPhysicalLocation = Mesh->GetComponentLocation();
-	this->SetActorLocation(CurrentPhysicalLocation); // Sync actor location with physics component
-	FVector GoalLocation = TargetResource->GetActorLocation();
 	const float Distance = FVector::Dist(CurrentPhysicalLocation, GoalLocation);
-	const float StopDistance = 150.0f;
+	const float StopDistance = 250.0f;
+
 	if (Distance <= StopDistance)
 	{
-		if (Mesh->IsSimulatingPhysics())
+		if (InteractionSphere->IsSimulatingPhysics())
 		{
-			Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
-			Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			InteractionSphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			InteractionSphere->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			InteractionSphere->SetSimulatePhysics(false);
 		}
+
+		InteractionSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 		TargetResource->SetTaked(this);
 		bHasTarget = false;
 		return;
 	}
 
-	FVector Direction = (GoalLocation - CurrentPhysicalLocation).GetSafeNormal();
-	const float Speed = 500.0f * ASpeed; // consider UPROPERTY(EditAnywhere) float MoveSpeed;
-	FVector TargetVelocity = Direction * Speed;
-	TargetVelocity.Z = Mesh->GetComponentVelocity().Z;
+	const FVector Direction = (GoalLocation - CurrentPhysicalLocation).GetSafeNormal();
 
-	if (!Mesh->IsSimulatingPhysics())
+	const float MovementSpeed = 500.0f * ASpeed;
+	FVector TargetVelocity = Direction * MovementSpeed;
+
+	TargetVelocity.Z = InteractionSphere->GetComponentVelocity().Z;
+
+	InteractionSphere->SetWorldRotation(TargetVelocity.Rotation());
+
+	if (!InteractionSphere->IsSimulatingPhysics())
 	{
-		Mesh->SetSimulatePhysics(true);
+		InteractionSphere->SetSimulatePhysics(true);
 	}
 
-	// Prefer AddForce/AddImpulse for natural movement, otherwise SetPhysicsLinearVelocity
-	Mesh->SetPhysicsLinearVelocity(TargetVelocity);
-	// Do NOT call SetActorLocation; let physics drive the actor (or make Mesh the root component)
+	InteractionSphere->SetPhysicsLinearVelocity(TargetVelocity);
 }
-

@@ -3,7 +3,6 @@
 #pragma once
 
 
-#include "Containers/Queue.h"
 
 #include "CoreMinimal.h"
 #include "GameFramework/Info.h"
@@ -13,10 +12,7 @@ class APasive;
 class AAgresive;
 class AResource;
 class AStrategyPlayer;
-class APlayerProccessor;
-/**
- * 
- */
+
 UCLASS()
 class TACTICINVASORS_API ASpawner : public AInfo
 {
@@ -24,100 +20,62 @@ class TACTICINVASORS_API ASpawner : public AInfo
 
 public:
     ASpawner();
+
+    void AssignFreePlayers(int32 ResourcesNeed);
+
     void PushFreeResource(AResource* Resource);
-    AResource* PopFreeResource(AStrategyPlayer* Player);
+    AResource* PopFreeResource();
 
 	void PushFreePlayer(AStrategyPlayer* Player);
 	void PushWaitingPlayer(AStrategyPlayer* Player);
 
-	void ProcessPlayers(AStrategyPlayer* Player1, AStrategyPlayer* Player2);
-
     void SpawnPlayer(AStrategyPlayer* Player);
 	void KillPlayer(AStrategyPlayer* Player);
+
+	int32 GetFreePlayersCount() const { return SFreePlayers.Num(); }
+	int32 GetResourcesCount() const { return CurrentResources; }
 
 protected:
     virtual void BeginPlay() override;
 
 public:
-    // Tipo de actor a spawnear (configurable desde Blueprint)
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
-    TSubclassOf<APasive> PasiveClass;
-    // Tipo de actor a spawnear (configurable desde Blueprint)
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
-    TSubclassOf<AAgresive> AgresiveClass;
-    // Tipo de actor a spawnear (configurable desde Blueprint)
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
-    TSubclassOf<AResource> ResourceClass;
-
-    // Cantidad inicial de actores pasivos/agresivos a generar
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
-    int32 InitialAgresivePlayers;
-    // Cantidad inicial de actores pasivos/agresivos a generar
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
-    int32 InitialPasivePlayers;
-    // Cantidad inicial de actores pasivos/agresivos a generar
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
-    int32 InitialResourcePlayers;
 
     // Tamaño del área tridimensional de spawn
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config")
+    UPROPERTY()
     FVector SpawnAreaSize;
 
     // Ubicación central del spawner en el mapa (ya que AInfo no tiene componente visual)
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Config", meta = (MakeEditWidget = true))
+    UPROPERTY()
     FVector SpawnerCenterLocation;
 
 private:
+    FTimerHandle BeginIterationTimerHandle;
     FTimerHandle SpawnPlayersTimerHandle;
+    FTimerHandle DeathPlayersTimerHandle;
+	FTimerHandle KillPlayersTimerHandle;
 
-    void SpawnAgents();
-    void AssignFreePlayers();
+	UPROPERTY()
+    int32 CurrentResources = 0;
 
-    template<typename T>
-    void ShuffleArray(TArray<T>& TargetArray);
 
-    UPROPERTY()
-    int32 MaxIterations = 0;
-    UPROPERTY()
-    int32 CurrentIteration = 0;
-    UPROPERTY()
-    float Speed = 0.0f;
+	void ShuffleArray(TArray<AStrategyPlayer*>& TargetArray);
 
     UPROPERTY()
     TArray<AResource*> SFreeResources;
-	TArray<AResource*> SActiveResources;
+
+    UPROPERTY()
+    TArray<AResource*> SActiveResources;
 
     UPROPERTY()
     TArray<AStrategyPlayer*> SFreePlayers;
+
+    UPROPERTY()
     TArray<AStrategyPlayer*> SActivePlayers;
 	
-    UPROPERTY()
-    int32 CurrentAgresivePlayers = 0;
 
     UPROPERTY()
-    int32 CurrentPasivePlayers = 0;
+	TSet<APasive*> SDeadPasives;
 
     UPROPERTY()
-	TArray<APasive*> SDeadPasives;
-
-    UPROPERTY()
-    TArray<AAgresive*> SDeadAgresives;
-
-    UPROPERTY()
-    APlayerProccessor* APlayerProcessor = nullptr;
+    TSet<AAgresive*> SDeadAgresives;
 };
-
-template<typename T>
-inline void ASpawner::ShuffleArray(TArray<T>& TargetArray)
-{
-    const int32 LastIndex = TargetArray.Num() - 1;
-    for (int32 i = 0; i <= LastIndex; ++i)
-    {
-        int32 Index = FMath::RandRange(i, LastIndex);
-        if (i != Index)
-        {
-            TargetArray.Swap(i, Index);
-        }
-    }
-
-}
